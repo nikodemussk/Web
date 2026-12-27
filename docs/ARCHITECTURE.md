@@ -82,8 +82,11 @@ The scorecard was written and locked before either ran. No judge from another AI
 **Also rejected:** an entity component system (built for thousands of things, this game has under 20), a Redux store (rules would sit behind the UI library), and interfaces for each outer part (the rules never call outwards, so they would be empty).
 
 ## Known limits
-- `src` has 1,427 lines. The aim was 900.
-- 3D view, sound, touch input and menus have no automatic tests. Keyboard, menus and view were tried once in a browser.
-- Speed on a real graphics card is not measured. This version draws boxes, not the finished models.
+- `src` has 3575 lines of TypeScript. The aim was 900, set before the realistic 3D view existed.
+- Check A8 fails: 28% of the code is pure, the limit is 50%. The realistic 3D view added code that has to draw. The rules did not change.
+- There are 5 runtime packages. The aim was 3. The two extra ones only hold the fonts.
+- Sound, touch and menus have no automatic tests. A test player served humans and zombies in a real browser with key presses.
+- Speed on a real graphics card or phone is not measured. A busy kitchen has about 500,000 triangles and 91 draw calls.
+- The models in `public/models` are made by `node tools/bake/bake.mjs`. Change the code there, not the files.
 - A dish made of several ingredients needs a new shape for `Food`.
 - A new customer kind needs code in several files. The compiler lists them.
