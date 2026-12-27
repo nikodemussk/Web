@@ -108,7 +108,8 @@ const api = {
   },
   scenes: Object.keys(SCENES),
   async pose(name, seconds = 1.5) {
-    let tick = state.tick + 1000;
+    draw(start, start); // the clock goes back, so the people of the last picture go
+    let tick = start.tick + 1000;
     await settle(() => {
       const prev = { ...start, ...SCENES[name], tick };
       tick += 2;
@@ -119,6 +120,7 @@ const api = {
   },
   /** Plays a shift with a bot up to `seconds` and shows that moment. */
   async play(preset, seconds, seed = 1, bot = 'cook') {
+    draw(start, start);
     state = startShift(seed, PRESETS[preset]);
     const next = () => {
       const before = state;
