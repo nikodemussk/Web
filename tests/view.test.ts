@@ -1,0 +1,150 @@
+import { existsSync, statSync, readdirSync } from 'node:fs';
+import { NodeIO, type Document } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { Group, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { DOOR, SEATS, STATIONS } from '../src/data/kitchen.ts';
+import { badgesOf } from '../src/view/badges.ts';
+import { frameRoom } from '../src/view/camera.ts';
+import { paintOf } from '../src/view/dish.ts';
+import { CHEF_JOINTS, createGait } from '../src/view/gait.ts';
+import { partsOf } from '../src/view/models.ts';
+import { GUEST_JOINTS, lookOf, ZOMBIE_JOINTS } from '../src/view/person.ts';
+import { EFFECTS } from '../src/view/resolution.ts';
+import { guest, scene, steak } from './helpers.ts';
+
+const MODELS = new URL('../public/models/', import.meta.url);
+const HEADS = 1.7;
+
+describe('the baked models', () => {
+  const files = new Map<string, Document>();
+  beforeAll(async () => {
+    await MeshoptDecoder.ready;
+    const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+    for (const name of readdirSync(MODELS)) files.set(name, await io.read(new URL(name, MODELS).pathname));
+  });
+  const nodesOf = (file: string) => new Map(files.get(`${file}.glb`)?.getRoot().listNodes().map((node) => [node.getName(), node]));
+
+  it('have every station and the door exactly where the rules have them', () => {
+    const nodes = nodesOf('kitchen');
+    for (const { id, at } of STATIONS) {
+      const [x = NaN, height = NaN, z = NaN] = nodes.get(`station:${id}`)?.getWorldTranslation() ?? [];
+      expect(Math.hypot(x - at.x, z - at.z), id).toBeLessThan(0.06);
+      expect(height, id).toBeGreaterThan(0.7);
+    }
+    const [left = NaN] = nodes.get('door:left')?.getWorldTranslation() ?? [];
+    const [right = NaN] = nodes.get('door:right')?.getWorldTranslation() ?? [];
+    expect((left + right) / 2).toBeCloseTo(DOOR.x);
+  });
+
+  it.each([
+    ['chef', CHEF_JOINTS],
+    ...[0, 1, 2].map((id) => [lookOf('human', id), GUEST_JOINTS] as const),
+    ...[0, 1, 2].map((id) => [lookOf('zombie', id), ZOMBIE_JOINTS] as const),
+  ] as const)('%s has all its joints', (file, joints) => {
+    const nodes = nodesOf(file);
+    expect(joints.filter((joint) => !nodes.has(joint))).toEqual([]);
+  });
+
+  it('take 15 MB or less', () => {
+    const textures = new URL('../public/textures/', import.meta.url);
+    const folders = [MODELS, textures].filter((folder) => existsSync(folder));
+    const bytes = folders.flatMap((folder) => readdirSync(folder).map((name) => statSync(new URL(name, folder)).size));
+    expect(bytes.reduce((a, b) => a + b, 0)).toBeLessThan(15e6);
+  });
+
+  it('that lack a part are refused with the name of the file and the part', () => {
+    const model = new Group().add(Object.assign(new Object3D(), { name: 'hip' }));
+    expect(() => partsOf('chef', model, ['hip', 'hat'])).toThrow(/"chef\.glb" lacks: hat/);
+  });
+});
+
+describe('the camera', () => {
+  const places = [
+    ...STATIONS.map(({ id, at }) => [id, new Vector3(at.x, 0.95, at.z)] as const),
+    ...SEATS.flatMap(({ id, stool, pass }) => [[`head ${id}`, new Vector3(stool.x, HEADS, stool.z)], [`pass ${id}`, new Vector3(pass.x, 0.95, pass.z)]] as const),
+    ['order', new Vector3(SEATS.at(-1)?.stool.x, 2.6, SEATS.at(-1)?.stool.z)] as const,
+    ['front', new Vector3(0, 0, 2.6)] as const,
+  ];
+
+  it.each([['wide', 16 / 9], ['square', 1], ['phone upright', 390 / 844], ['phone on its side', 844 / 390]])('shows the whole kitchen on a %s screen', (_, aspect) => {
+    const { fov, pitch, distance, target } = frameRoom(aspect);
+    const camera = new PerspectiveCamera(fov, aspect, 0.1, 100);
+    camera.position.set(0, target.y + Math.sin(pitch) * distance, target.z + Math.cos(pitch) * distance);
+    camera.lookAt(0, target.y, target.z);
+    camera.updateMatrixWorld();
+    for (const [name, place] of places) {
+      const { x, y } = place.clone().project(camera);
+      expect(Math.max(Math.abs(x), Math.abs(y)), name).toBeLessThan(1);
+    }
+  });
+});
+
+describe('the signs', () => {
+  it('show what a seated guest wants, how long they will wait, and that a zombie wants bad food', () => {
+    const state = scene((s) => (s.customers = [guest('human', 0, 0.8), guest('zombie', 1, 0.1), { ...guest('human', 2), phase: { is: 'arriving', seat: 2 } }]));
+    expect(badgesOf(state)).toMatchObject([
+      { icon: 'meat', tone: 'human', share: 0.8, urgent: false },
+      { icon: 'rotten', tone: 'zombie', share: 0.1, urgent: true },
+    ]);
+  });
+
+  it.each([[0.5, 'cooking'], [1.1, 'ready'], [1.7, 'burning']] as const)('at heat %f the stove says %s', (heat, tone) => {
+    const on = (id: string) => scene((s) => (s.foods = [steak({ place: { in: 'station', id }, prep: { stage: 'heating', heat } })]));
+    expect(badgesOf(on('stove-1'))).toMatchObject([{ tone, urgent: tone === 'burning' }]);
+    expect(badgesOf(on('counter-1'))).toEqual([]);
+  });
+
+  it('count chops, and stop when food is burnt or sliced', () => {
+    const board = { in: 'station', id: 'board-0' } as const;
+    const mushroom = (prep: ReturnType<typeof steak>['prep']) => badgesOf(scene((s) => (s.foods = [steak({ ingredient: 'mushroom', place: board, prep })])));
+    expect(mushroom({ stage: 'whole', chopsLeft: 1 })).toMatchObject([{ tone: 'chopping', share: 0.75 }]);
+    expect(mushroom({ stage: 'sliced', poisonous: true })).toEqual([]);
+    expect(badgesOf(scene((s) => (s.foods = [steak({ place: { in: 'station', id: 'stove-0' }, prep: { stage: 'heating', heat: 2 } })])))).toEqual([]);
+  });
+});
+
+describe('how food looks', () => {
+  const heated = (heat: number, rot = 0) => paintOf(steak({ prep: { stage: 'heating', heat }, rot }));
+
+  it('is different for burnt, rotten and poisonous food', () => {
+    const poison = paintOf(steak({ ingredient: 'mushroom', prep: { stage: 'sliced', poisonous: true } }));
+    const looks = [heated(1), heated(2), heated(1, 1), poison].map((paint) => JSON.stringify(paint));
+    expect(new Set(looks).size).toBe(4);
+  });
+
+  it('browns while it cooks, darkens before it burns, and turns green before it is rotten', () => {
+    expect(heated(0).amount).toBe(0);
+    expect(heated(0.9).amount).toBeGreaterThan(heated(0.4).amount);
+    expect(heated(1.9).amount).toBeGreaterThan(heated(1.2).amount);
+    expect(heated(1, 0.95).tint).toEqual(heated(1, 1).tint);
+    expect(heated(1, 0.95).amount).toBeLessThan(heated(1, 1).amount);
+  });
+});
+
+describe('the rat', () => {
+  it('pulls to the side the player steers to, and lets go when the player does', () => {
+    const measure = createGait(new Object3D());
+    const running = scene((s) => (s.chef = { ...s.chef, facing: { x: 0, z: 1 }, velocity: { x: 0, z: 5 } }));
+    const steering = scene((s) => (s.chef = { ...s.chef, facing: { x: 1, z: 0 }, velocity: { x: 0.4, z: 4.9 } }));
+    const now = { time: 1, seconds: 1 / 60 };
+    const pull = (prev: typeof running, next: typeof running) => {
+      let last = measure({ prev, next }, now).pull;
+      for (let i = 0; i < 10; i++) last = measure({ prev, next }, now).pull;
+      return { ...last };
+    };
+    expect(pull(running, running).right).toBeCloseTo(0);
+    expect(pull(running, steering).right).toBeGreaterThan(0.5);
+    const slowing = scene((s) => (s.chef = { ...s.chef, facing: { x: 1, z: 0 }, velocity: { x: 0.2, z: 2 } }));
+    expect(Math.abs(pull(steering, slowing).right)).toBeLessThan(0.3);
+  });
+});
+
+describe('quality', () => {
+  it('never costs more on a lower step', () => {
+    const steps = ([0.5, 0.75, 1, 1.5, 2] as const).map((ratio) => EFFECTS[ratio]);
+    const costs = steps.map(({ shadow, furShells, samples, bloom, grain }) => [shadow.size / shadow.every, furShells, samples, Number(bloom), Number(grain)]);
+    costs.slice(1).forEach((cost, i) => cost.forEach((value, k) => expect(value).toBeGreaterThanOrEqual(costs[i]?.[k] ?? 0)));
+  });
+});

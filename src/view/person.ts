@@ -9,8 +9,8 @@ const BODY = [
   'all', 'hip', 'body', 'head', 'legUpperA', 'legUpperB', 'legLowerA', 'legLowerB',
   'armUpperA', 'armUpperB', 'armLowerA', 'armLowerB', 'handA', 'handB', 'eyeA', 'eyeB',
 ] as const;
-const GUEST = [...BODY, 'lidA', 'lidB', 'browA', 'browB', 'prop'] as const;
-const ZOMBIE = [...BODY, 'jaw'] as const;
+export const GUEST_JOINTS = [...BODY, 'lidA', 'lidB', 'browA', 'browB', 'prop'] as const;
+export const ZOMBIE_JOINTS = [...BODY, 'jaw'] as const;
 
 const GUEST_LOOKS = ['influencer', 'tycoon', 'date'] as const;
 const ZOMBIE_LOOKS = ['critic', 'madame', 'glutton'] as const;
@@ -89,7 +89,7 @@ function faceOf({ pose, unrest }: Act, { time }: Moment): 'calm' | 'open' | 'sic
   return face === 'calm' && unrest > ALARMED ? 'open' : face;
 }
 
-function animateGuest(rig: Rig<(typeof GUEST)[number]>, id: number): Animate {
+function animateGuest(rig: Rig<(typeof GUEST_JOINTS)[number]>, id: number): Animate {
   const faces = { calm: 'face-calm', open: 'face-open', sick: 'face-sick' } as const;
   const switchable = Object.values(faces);
   return (act, now) => {
@@ -108,7 +108,7 @@ function animateGuest(rig: Rig<(typeof GUEST)[number]>, id: number): Animate {
   };
 }
 
-const animateZombie = (rig: Rig<(typeof ZOMBIE)[number]>): Animate => (act, now) => {
+const animateZombie = (rig: Rig<(typeof ZOMBIE_JOINTS)[number]>): Animate => (act, now) => {
   moveBody(rig, act, now);
   const rage = act.pose === 'hunt' ? 1 : act.unrest * 0.6;
   const bite = act.pose === 'eat' ? 0.18 + 0.2 * Math.sin(now.time * 20) : rage * (0.2 + 0.12 * Math.sin(now.time * 3.1));
@@ -120,10 +120,10 @@ export interface Person { readonly root: Object3D; readonly meshes: Rig<string>[
 export function createPerson(models: Models, { kind, id }: { kind: 'human' | 'zombie'; id: number }, coat: Coat): Person {
   const file = lookOf(kind, id);
   if (kind === 'human') {
-    const rig = createRig(file, models, { joints: GUEST, coat });
+    const rig = createRig(file, models, { joints: GUEST_JOINTS, coat });
     return { root: rig.root, meshes: rig.meshes, animate: animateGuest(rig, id) };
   }
-  const rig = createRig(file, models, { joints: ZOMBIE, coat });
+  const rig = createRig(file, models, { joints: ZOMBIE_JOINTS, coat });
   return { root: rig.root, meshes: rig.meshes, animate: animateZombie(rig) };
 }
 
