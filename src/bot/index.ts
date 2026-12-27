@@ -18,6 +18,7 @@ interface Goal {
 const NEAR = 0.12;
 const SLOWDOWN = 0.3;
 const SAME_SPOT = 0.01;
+const HEATS_OR_CUTS: ReadonlySet<string | undefined> = new Set(['stove', 'board']);
 const IDLE: Input = { x: 0, z: 0, action: false };
 
 const wouldTake = (food: Food) => (c: Customer): boolean => {
@@ -51,10 +52,10 @@ function emptyHanded(state: GameState): Goal | null {
   const waiting = state.customers.filter((c) => servingPoint(c));
   const ready = state.foods.find((f) => waiting.some(wouldTake(f)));
   if (ready) return { do: 'take', at: foodPosition(state, ready) };
-  const whole = state.foods.find((f) => f.prep.stage === 'whole');
-  if (whole) return { do: 'chop', at: foodPosition(state, whole) };
+  const onBoard = state.foods.find((f) => f.prep.stage === 'whole' && stationOf(f)?.kind === 'board');
+  if (onBoard) return { do: 'chop', at: foodPosition(state, onBoard) };
   const [, spareRubbish] = state.foods.filter(isBad);
-  const parked = state.foods.find((f) => stationOf(f)?.kind === 'counter' && freeTool(state, f));
+  const parked = state.foods.find((f) => !HEATS_OR_CUTS.has(stationOf(f)?.kind) && freeTool(state, f));
   const tidy = spareRubbish ?? parked;
   if (tidy) return { do: 'take', at: foodPosition(state, tidy) };
 

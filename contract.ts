@@ -1,4 +1,4 @@
-import { BOTS } from './src/bot/bots.ts';
+import { BOTS } from './src/bot/index.ts';
 import { PRESETS, type PresetName } from './src/data/difficulty.ts';
 import { startShift, step } from './src/game/index.ts';
 
