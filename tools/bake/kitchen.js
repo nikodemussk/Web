@@ -9,7 +9,7 @@ const TOP = 0.92;
 const WALL_Z = -2.95;
 const WALL_X = 3.35;
 /** Tall enough to fill a phone screen, but dark from `DIM` up. */
-const WALL_H = 7;
+const WALL_H = 9;
 const DIM = 3;
 
 /* ---------- materials ---------- */

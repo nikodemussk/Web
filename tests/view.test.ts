@@ -4,10 +4,12 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { Group, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DOOR, SEATS, STATIONS } from '../src/data/kitchen.ts';
+import { DOOR, ROOM, SEATS, STATIONS, type Point } from '../src/data/kitchen.ts';
+import { RULES } from '../src/data/rules.ts';
 import { badgesOf } from '../src/view/badges.ts';
 import { frameRoom } from '../src/view/camera.ts';
 import { paintOf } from '../src/view/dish.ts';
+import { createEntrance } from '../src/view/entrance.ts';
 import { CHEF_JOINTS, createGait } from '../src/view/gait.ts';
 import { partsOf } from '../src/view/models.ts';
 import { GUEST_JOINTS, lookOf, ZOMBIE_JOINTS } from '../src/view/person.ts';
@@ -120,6 +122,32 @@ describe('how food looks', () => {
     expect(heated(1.9).amount).toBeGreaterThan(heated(1.2).amount);
     expect(heated(1, 0.95).tint).toEqual(heated(1, 1).tint);
     expect(heated(1, 0.95).amount).toBeLessThan(heated(1, 1).amount);
+  });
+});
+
+describe('someone who comes in', () => {
+  const STEP = 1 / 60;
+  /** The way of the rules: from the doorway straight to the stool. */
+  const ruled = (stool: Point, seconds: number): Point => {
+    const share = Math.min(1, (seconds * RULES.walkSpeed) / Math.hypot(stool.x - DOOR.x, stool.z - DOOR.z));
+    return { x: DOOR.x + (stool.x - DOOR.x) * share, z: DOOR.z + (stool.z - DOOR.z) * share };
+  };
+
+  it.each(SEATS)('starts out of sight, passes through the door and ends on $id', ({ stool }) => {
+    const enter = createEntrance(true);
+    const way = Array.from({ length: 180 }, (_, i) => enter(ruled(stool, i * STEP), STEP));
+    expect(way[0]?.at.x).toBeGreaterThan(DOOR.x + 0.8);
+    const inWall = way.filter(({ at }) => Math.abs(at.z - ROOM.z0) < 0.25);
+    expect(inWall.every(({ at }) => Math.abs(at.x - DOOR.x) < 0.1)).toBe(true);
+    expect(way.filter(({ isLate }) => isLate).length * STEP).toBeLessThan(1.6);
+    const end = way.at(-1);
+    expect(end?.isLate).toBe(false);
+    expect(end?.at.x).toBeCloseTo(stool.x);
+    expect(end?.at.z).toBeCloseTo(stool.z);
+  });
+
+  it('is where the rules say when they were already inside', () => {
+    expect(createEntrance(false)({ x: 1, z: 1 }, STEP)).toEqual({ at: { x: 1, z: 1 }, isLate: false });
   });
 });
 

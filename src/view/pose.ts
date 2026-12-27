@@ -3,14 +3,16 @@ import type { GameState } from '../game/index.ts';
 type Customer = GameState['customers'][number];
 export type Pose = 'walk' | 'sit' | 'eat' | 'sick' | 'panic' | 'shamble' | 'turned' | 'hunt';
 
+/** How someone goes from place to place in peace. */
+export const walkOf = (kind: Customer['kind']): Pose => (kind === 'zombie' ? 'shamble' : 'walk');
+
 /** Which animation a customer plays. It follows from the state, so no animation flags are stored. */
 export function poseOf(state: GameState, { kind, phase }: Customer): Pose {
-  const onFoot = kind === 'zombie' ? 'shamble' : 'walk';
   switch (phase.is) {
     case 'turning': return 'sick';
     case 'loose': return 'hunt';
-    case 'leaving': return phase.because === 'ate' ? 'eat' : onFoot;
-    case 'arriving': return onFoot;
+    case 'leaving': return phase.because === 'ate' ? 'eat' : walkOf(kind);
+    case 'arriving': return walkOf(kind);
     case 'seated': return kind === 'zombie' ? 'turned' : isAnyoneLoose(state) ? 'panic' : 'sit';
   }
 }
@@ -65,3 +67,6 @@ export const STANCES: Readonly<Record<Pose, Stance>> = {
     legs: 'floor', face: 'open', lids: -0.8, brows: { up: -0.006, tilt: 0.45 },
   },
 };
+
+/** Whether someone sits on a stool with the counter in front. */
+export const isAtTable = (pose: Pose): boolean => STANCES[pose].legs === 'stool';

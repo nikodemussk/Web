@@ -4,18 +4,16 @@ import { RULES } from '../data/rules.ts';
 import type { GameState } from '../game/index.ts';
 import { createCrowd } from './crowd.ts';
 import { createDish, type Dish } from './dish.ts';
+import { BEHIND_DOOR, createEntrance, outside } from './entrance.ts';
 import type { Models } from './models.ts';
 import { angleTo, between, clamp, follow, mix, STRIDE, type Moment } from './motion.ts';
 import { createPerson, sicken, type Person } from './person.ts';
-import { poseOf } from './pose.ts';
+import { isAtTable, poseOf, walkOf, type Pose } from './pose.ts';
 import { disposeRig } from './rig.ts';
 import { createCoat } from './surface.ts';
 
 type Customer = GameState['customers'][number];
 
-/** The way through the door in metres: straight on for the first part, then round the corner and out of sight. */
-const WAY_OUT = { straight: 0.75, corner: 1.1 };
-const BEHIND_DOOR = WAY_OUT.straight + WAY_OUT.corner;
 const MEAL_SECONDS = 1.6;
 const MOUTH = { y: 1.42, z: 0.24 };
 
@@ -77,15 +75,14 @@ function createActor(models: Models, first: Customer, clock: () => Moment): Acto
   const dish = createDish(models);
   const serve = createMeal(dish, person.root);
   const walk = createWalk(person.root);
-  let behind = first.phase.is === 'arriving' ? BEHIND_DOOR : 0;
+  const enter = createEntrance(first.phase.is === 'arriving');
+  let behind = 0;
   let green = 0;
   let final = first;
 
-  const show = (customer: Customer, at: Point, state: GameState | null): void => {
+  const show = (customer: Customer, at: Point, pose: Pose): void => {
     const now = clock();
-    const pose = state ? poseOf(state, customer) : 'walk';
-    const seated = 'seat' in customer.phase && customer.phase.is !== 'arriving';
-    const step = walk({ x: at.x + Math.max(0, behind - WAY_OUT.straight), z: at.z - Math.min(WAY_OUT.straight, behind) }, seated, now);
+    const step = walk(at, isAtTable(pose), now);
     person.animate({ pose, unrest: unrestOf(customer), ...step }, now);
     green = mix(green, greenOf(customer, bornZombie), follow(5, now));
     sicken(coat, green, pose === 'hunt' ? 1 : bornZombie || green > 0.6 ? 0.25 : 0);
@@ -95,12 +92,12 @@ function createActor(models: Models, first: Customer, clock: () => Moment): Acto
   return {
     root: person.root,
     update(customer, at, state) {
-      if (customer.phase.is === 'arriving') behind = Math.max(0, behind - clock().seconds * RULES.walkSpeed);
-      show(customer, at, state);
+      const entering = enter(at, clock().seconds);
+      show(customer, entering.at, entering.isLate ? walkOf(customer.kind) : poseOf(state, customer));
     },
     leave() {
       behind += clock().seconds * RULES.walkSpeed;
-      show(final, final.at, null);
+      show(final, outside(final.at, behind), walkOf(final.kind));
       return behind >= BEHIND_DOOR;
     },
     dispose() {
