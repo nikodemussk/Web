@@ -1,23 +1,36 @@
-import type { Scene } from 'three';
-import type { Box } from './shapes.ts';
+import type { Object3D } from 'three';
 
-/** Keeps one box per id: made when the id appears, removed when it is gone. */
-export function createCrowd<T extends { readonly id: number }>(scene: Scene, make: () => Box) {
-  const boxes = new Map<number, Box>();
-  const add = (id: number): Box => {
-    const mesh = make();
-    boxes.set(id, mesh);
-    scene.add(mesh);
-    return mesh;
+interface Member { readonly root: Object3D; readonly dispose: () => void }
+interface Crowd<Item, Actor> {
+  readonly update: (items: readonly Item[], place: (actor: Actor, item: Item) => void) => void;
+  readonly clear: () => void;
+}
+
+/**
+ * Keeps one actor per id, made when the id appears. Once the id is gone, `leave` runs every frame until it
+ * answers true, and then the actor is removed.
+ */
+export function createCrowd<Item extends { readonly id: number }, Actor extends Member>(
+  parent: Object3D, make: (item: Item) => Actor, leave: (actor: Actor) => boolean = () => true,
+): Crowd<Item, Actor> {
+  const actors = new Map<number, Actor>();
+  const add = (item: Item): Actor => {
+    const actor = make(item);
+    actors.set(item.id, actor);
+    parent.add(actor.root);
+    return actor;
   };
-  const remove = (id: number, mesh: Box): void => {
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-    scene.remove(mesh);
-    boxes.delete(id);
+  const remove = (id: number, actor: Actor): void => {
+    parent.remove(actor.root);
+    actor.dispose();
+    actors.delete(id);
   };
-  return (items: readonly T[], place: (mesh: Box, item: T) => void): void => {
-    for (const [id, mesh] of boxes) if (!items.some((item) => item.id === id)) remove(id, mesh);
-    for (const item of items) place(boxes.get(item.id) ?? add(item.id), item);
+  return {
+    update(items, place) {
+      const here = new Set(items.map((item) => item.id));
+      for (const [id, actor] of actors) if (!here.has(id) && leave(actor)) remove(id, actor);
+      for (const item of items) place(actors.get(item.id) ?? add(item), item);
+    },
+    clear: () => actors.forEach((actor, id) => remove(id, actor)),
   };
 }
