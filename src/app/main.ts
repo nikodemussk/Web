@@ -1,76 +1,76 @@
 import { createAudio } from '../audio/audio.ts';
-import type { Settings } from '../data/difficulty.ts';
-import { retune, startShift, step } from '../game/index.ts';
+import { BOTS } from '../bot/index.ts';
 import { createInput } from '../input/input.ts';
-import { load, store, type Save } from '../save/save.ts';
+import { load, store } from '../save/save.ts';
+import { advance, isRunning, openMenu, pause, startPlaying, toggleMute, togglePause, tune, type Session } from '../session/index.ts';
 import { createUi } from '../ui/ui.tsx';
 import { createView } from '../view/view.ts';
 import { createClock } from './clock.ts';
+
+/** Ten screen updates a second are enough for numbers. The 3D view draws every frame. */
+const STEPS_PER_UI_UPDATE = 6;
 
 const canvas = document.querySelector('canvas');
 const host = document.getElementById('ui');
 if (!canvas || !host) throw new Error('index.html must hold a <canvas> and an element with id "ui"');
 
-/** Ten screen updates a second are enough for numbers. The 3D view draws every frame. */
-const STEPS_PER_UI_UPDATE = 6;
-
-let save: Save = load(() => localStorage);
-let state = startShift(0, save.settings);
-let previous = state;
-let started = false;
-let paused = false;
-
-const view = createView(canvas);
+let session = openMenu(load(() => localStorage), Date.now());
 const audio = createAudio();
-const input = createInput(canvas);
-const clock = createClock();
-const renderUi = createUi(host, { start, togglePause, tune });
+const renderUi = createUi(host, {
+  start: () => act((now) => startPlaying(now, Date.now())),
+  togglePause: () => act(togglePause),
+  toggleMute: () => act(toggleMute),
+  tune: (settings) => act((now) => tune(now, settings)),
+});
 
-function refreshUi(): void {
-  renderUi({ state, paused, started, settings: save.settings, best: save.best });
+function change(next: Session): void {
+  if (next.save !== session.save) store(() => localStorage, next.save);
+  session = next;
 }
 
-function start(): void {
+/** Does what the player asked for and shows it at once, even while time stands still. */
+function act(update: (session: Session) => Session): void {
   audio.unlock();
-  previous = state = startShift(Date.now(), save.settings);
-  started = true;
-  paused = false;
-  refreshUi();
+  change(update(session));
+  refresh();
 }
 
-function togglePause(): void {
-  paused = !paused;
-  refreshUi();
+function refresh(): void {
+  audio.setMuted(session.save.muted);
+  audio.sizzle(session.phase === 'playing' ? session.next : null);
+  renderUi({ screen: 'game', session });
 }
 
-function tune(settings: Settings): void {
-  save = { ...save, settings };
-  store(() => localStorage, save);
-  previous = state = retune(state, settings);
-  refreshUi();
-}
+function run(view: Awaited<ReturnType<typeof createView>>, surface: HTMLCanvasElement): void {
+  const input = createInput(surface, () => act(togglePause));
+  const clock = createClock();
+  let last = performance.now();
 
-function advance(): void {
-  const next = step(state, input.sample());
-  previous = state;
-  state = next.state;
-  audio.play(next.events);
-  if (state.result && state.score.coins > save.best) {
-    save = { ...save, best: state.score.coins };
-    store(() => localStorage, save);
-  }
-  if (state.result || state.tick % STEPS_PER_UI_UPDATE === 0) refreshUi();
-}
-
-let last = performance.now();
-function frame(now: number): void {
-  const frameMs = now - last;
-  last = now;
-  const running = started && !paused && !state.result;
-  const { steps, alpha } = clock(running ? frameMs : 0);
-  for (let i = 0; i < steps; i++) advance();
-  view.draw({ prev: previous, next: state, alpha, frameMs });
+  const playStep = (): void => {
+    const pressed = input.sample();
+    const played = advance(session, session.phase === 'menu' ? BOTS.cook(session.next) : pressed);
+    change(played.session);
+    audio.play(played.events);
+    if (session.phase === 'over' || session.next.tick % STEPS_PER_UI_UPDATE === 0) refresh();
+  };
+  const frame = (now: number): void => {
+    const frameMs = now - last;
+    last = now;
+    const { steps, alpha } = clock(isRunning(session) ? frameMs : 0);
+    for (let i = 0; i < steps; i++) playStep();
+    view.draw({ prev: session.prev, next: session.next, alpha, frameMs });
+    requestAnimationFrame(frame);
+  };
+  document.addEventListener('visibilitychange', () => document.hidden && act(pause));
+  refresh();
   requestAnimationFrame(frame);
 }
-refreshUi();
-requestAnimationFrame(frame);
+
+renderUi({ screen: 'loading', share: 0 });
+createView(canvas, (share) => renderUi({ screen: 'loading', share })).then(
+  (view) => run(view, canvas),
+  (error: unknown) => {
+    console.error(error);
+    renderUi({ screen: 'failed', reason: 'This game needs WebGL 2. Try a current browser, or reload the page.' });
+  },
+);

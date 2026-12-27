@@ -8,10 +8,12 @@ const KEYS: Readonly<Record<string, { readonly x?: number; readonly z?: number; 
 const STICK_PIXELS = 60;
 const unit = (v: number): number => Math.max(-1, Math.min(1, v));
 
-function createKeyboard(tap: () => void): () => Input {
+function createKeyboard(tap: () => void, pause: () => void): () => Input {
   const down = new Set<string>();
   addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !e.repeat) pause();
     if (e.target instanceof HTMLInputElement || !KEYS[e.code]) return;
+    if (!(e.target instanceof HTMLButtonElement)) e.preventDefault(); // arrows and Space must not scroll
     down.add(e.code);
     if (KEYS[e.code]?.action && !e.repeat) tap();
   });
@@ -44,11 +46,11 @@ function createTouch(surface: HTMLElement, tap: () => void): () => { x: number; 
   return () => stick ?? { x: 0, z: 0 };
 }
 
-export function createInput(surface: HTMLElement): { sample(): Input } {
+export function createInput(surface: HTMLElement, pause: () => void): { sample(): Input } {
   /** Keeps a tap that began and ended between two steps. */
   let tapped = false;
   const tap = (): void => void (tapped = true);
-  const keyboard = createKeyboard(tap);
+  const keyboard = createKeyboard(tap, pause);
   const touch = createTouch(surface, tap);
   return {
     sample() {

@@ -11,9 +11,10 @@ A file may import only from its own folder or a lower ring. Folders in the same 
 | 0 | `data` | Tables: ingredients, kitchen, difficulty, fixed rules | yes |
 | 1 | `game` | All rules. Reached only through `game/index.ts` | yes |
 | 2 | `bot` | Plays whole shifts with no screen | yes |
-| 2 | `view` | three.js | no |
-| 2 | `audio`, `input`, `ui`, `save` | Web Audio, keyboard and touch, React, browser storage | no |
-| 3 | `app` | Fixed 60 steps a second. Wires ring 2 together | no |
+| 3 | `session` | Which screen is up, pausing, notices, best score | yes |
+| 4 | `view` | three.js | no |
+| 4 | `audio`, `input`, `ui`, `save` | Web Audio, keyboard and touch, React, browser storage | no |
+| 5 | `app` | Fixed 60 steps a second. Wires everything together | no |
 
 Pure means no three.js, React, browser, clock or `Math.random`.
 `tests/outer.test.ts` fails if any of these rules is broken.
@@ -26,9 +27,11 @@ Pure means no three.js, React, browser, clock or `Math.random`.
 | | `retune(state, settings): GameState` (a slider moved during a shift) |
 | | `intentOf(state): Intent \| null` (what the button would do now) |
 | | Read helpers: `qualityOf`, `isBad`, `accepts`, `foodPosition`, `stationOf`, `servingPoint`, `secondsLeft`, `distance`, `nextStop`, `standable` |
-| `view` | `createView(canvas): { draw({ prev, next, alpha, frameMs }) }` |
-| `audio` | `createAudio(): { unlock(), play(events) }` |
-| `input` | `createInput(surface): { sample(): Input }` |
+| `session` | `openMenu`, `startPlaying`, `togglePause`, `pause`, `toggleMute`, `tune`: each returns a new `Session` |
+| | `advance(session, input): { session, events }`, `isRunning(session)` |
+| `view` | `createView(canvas, onProgress): Promise<{ draw({ prev, next, alpha, frameMs }) }>` |
+| `audio` | `createAudio(): { unlock, play(events), setMuted, sizzle(state) }` |
+| `input` | `createInput(surface, pause): { sample(): Input }` |
 | `ui` | `createUi(host, actions): (model) => void` |
 | `save` | `load(open): Save`, `store(open, save)`, `parseSave(unknown): Save` |
 | `bot` | `BOTS: { idle, cook }`, each `(state) => Input` |
@@ -41,7 +44,7 @@ Pure means no three.js, React, browser, clock or `Math.random`.
 | Customers and arrivals | `game/customers.ts` |
 | Coins, reputation, lives, counters | `game/score.ts`, from events. `retune` adjusts lives when that slider moves |
 | Random numbers, time, result | Inside `GameState`, so a copied state replays the same |
-| Current shift, pause, save | `app/main.ts` |
+| Current shift, pause, notices, what is saved | `Session`, a read-only value. `app/main.ts` holds the current one |
 
 ## Patterns
 - **State machine.** A customer is `Human | Zombie`, each with its own phases. A loose human does not compile.

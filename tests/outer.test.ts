@@ -27,7 +27,7 @@ describe('a whole headless shift', () => {
 
 describe('saved data', () => {
   it.each([null, 'x', 7, [], { settings: null, best: 'lots' }, { settings: { cook: NaN }, best: -4 }])('%j becomes a safe default', (raw) => {
-    expect(parseSave(raw)).toEqual({ settings: PRESETS.Normal, best: 0 });
+    expect(parseSave(raw)).toEqual({ settings: PRESETS.Normal, best: 0, muted: false });
   });
 
   it('clamps to the slider range, drops unknown keys, and survives broken JSON', () => {
@@ -39,8 +39,8 @@ describe('saved data', () => {
   it('comes back as it was stored', () => {
     const box = new Map<string, string>();
     const target = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
-    store(() => target, { settings: PRESETS.Nightmare, best: 42 });
-    expect(load(() => target)).toEqual({ settings: PRESETS.Nightmare, best: 42 });
+    store(() => target, { settings: PRESETS.Nightmare, best: 42, muted: true });
+    expect(load(() => target)).toEqual({ settings: PRESETS.Nightmare, best: 42, muted: true });
   });
 });
 

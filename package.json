@@ -14,6 +14,8 @@
     "check": "tsc -p . && eslint . && vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/nunito-sans": "^6.0.0",
+    "@fontsource/alfa-slab-one": "^6.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.170.0"

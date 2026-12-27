@@ -1,24 +1,39 @@
 import type { GameEvent } from '../game/index.ts';
 
-export interface Sound { readonly wave: OscillatorType; readonly from: number; readonly to: number; readonly seconds: number; readonly volume: number }
+interface Shape { readonly seconds: number; readonly volume: number }
+/** One layer of a sound. `voice` is a throat: a buzz with a moving vowel. */
+export type Layer = Shape & (
+  | { readonly source: 'tone'; readonly wave: OscillatorType; readonly from: number; readonly to: number }
+  | { readonly source: 'noise'; readonly filter: BiquadFilterType; readonly hz: number }
+  | { readonly source: 'voice'; readonly hz: number; readonly vowels: readonly [number, number, number] }
+);
 
-/** One sound per event. The compiler asks for a row when the game gains a new event. */
-export const SOUNDS: Readonly<Record<GameEvent['type'], Sound>> = {
-  grabbed: { wave: 'square', from: 520, to: 700, seconds: 0.08, volume: 0.05 },
-  placed: { wave: 'square', from: 300, to: 200, seconds: 0.08, volume: 0.05 },
-  dropped: { wave: 'square', from: 220, to: 120, seconds: 0.12, volume: 0.06 },
-  binned: { wave: 'triangle', from: 260, to: 90, seconds: 0.15, volume: 0.08 },
-  chopped: { wave: 'sawtooth', from: 180, to: 90, seconds: 0.06, volume: 0.08 },
-  prepared: { wave: 'sine', from: 880, to: 1320, seconds: 0.2, volume: 0.1 },
-  spoiled: { wave: 'sawtooth', from: 160, to: 70, seconds: 0.3, volume: 0.05 },
-  arrived: { wave: 'sine', from: 990, to: 740, seconds: 0.25, volume: 0.05 },
-  sickened: { wave: 'sawtooth', from: 200, to: 110, seconds: 0.35, volume: 0.1 },
-  calmed: { wave: 'triangle', from: 220, to: 330, seconds: 0.3, volume: 0.1 },
-  turned: { wave: 'sawtooth', from: 110, to: 70, seconds: 0.5, volume: 0.12 },
-  stormedOut: { wave: 'square', from: 330, to: 165, seconds: 0.3, volume: 0.06 },
-  brokeLoose: { wave: 'sawtooth', from: 90, to: 180, seconds: 0.6, volume: 0.14 },
-  fed: { wave: 'triangle', from: 660, to: 990, seconds: 0.25, volume: 0.12 },
-  refused: { wave: 'square', from: 240, to: 180, seconds: 0.15, volume: 0.06 },
-  bitten: { wave: 'square', from: 90, to: 40, seconds: 0.35, volume: 0.16 },
-  ended: { wave: 'triangle', from: 440, to: 110, seconds: 1, volume: 0.12 },
+const tone = (wave: OscillatorType, [from, to]: readonly [number, number], shape: Shape): Layer =>
+  ({ source: 'tone', wave, from, to, ...shape });
+const noise = (filter: BiquadFilterType, hz: number, shape: Shape): Layer => ({ source: 'noise', filter, hz, ...shape });
+const voice = (hz: number, vowels: readonly [number, number, number], shape: Shape): Layer =>
+  ({ source: 'voice', hz, vowels, ...shape });
+
+const CHOMP = noise('lowpass', 600, { seconds: 0.09, volume: 0.6 });
+const MOAN = voice(74, [320, 720, 260], { seconds: 1.5, volume: 0.4 });
+
+/** The layers of each event. The compiler asks for a row when the game gains a new event. */
+export const SOUNDS: Readonly<Record<GameEvent['type'], readonly Layer[]>> = {
+  grabbed: [noise('bandpass', 900, { seconds: 0.1, volume: 0.35 }), tone('triangle', [520, 700], { seconds: 0.08, volume: 0.06 })],
+  placed: [noise('lowpass', 420, { seconds: 0.12, volume: 0.6 })],
+  dropped: [noise('lowpass', 240, { seconds: 0.18, volume: 0.8 })],
+  binned: [noise('lowpass', 300, { seconds: 0.2, volume: 0.6 }), noise('bandpass', 1800, { seconds: 0.25, volume: 0.15 })],
+  chopped: [noise('highpass', 2600, { seconds: 0.05, volume: 0.4 }), noise('lowpass', 300, { seconds: 0.08, volume: 0.7 })],
+  prepared: [tone('sine', [1320, 1318], { seconds: 0.9, volume: 0.14 }), tone('sine', [2640, 2630], { seconds: 0.5, volume: 0.05 })],
+  spoiled: [tone('sawtooth', [150, 70], { seconds: 0.35, volume: 0.05 }), noise('bandpass', 500, { seconds: 0.4, volume: 0.15 })],
+  arrived: [tone('sine', [1560, 1550], { seconds: 0.5, volume: 0.05 }), tone('sine', [1170, 1165], { seconds: 0.8, volume: 0.05 })],
+  sickened: [voice(210, [900, 500, 300], { seconds: 0.8, volume: 0.35 })],
+  turned: [MOAN, noise('lowpass', 200, { seconds: 0.6, volume: 0.4 })],
+  calmed: [CHOMP, voice(55, [300, 420, 260], { seconds: 0.5, volume: 0.35 })],
+  stormedOut: [voice(170, [700, 420, 380], { seconds: 0.4, volume: 0.3 })],
+  brokeLoose: [voice(62, [320, 900, 240], { seconds: 2, volume: 0.6 }), noise('lowpass', 160, { seconds: 0.7, volume: 0.9 })],
+  fed: [tone('triangle', [990, 990], { seconds: 0.12, volume: 0.14 }), tone('triangle', [1480, 1480], { seconds: 0.35, volume: 0.1 }), CHOMP],
+  refused: [voice(150, [520, 380, 360], { seconds: 0.3, volume: 0.3 })],
+  bitten: [CHOMP, noise('bandpass', 1900, { seconds: 0.08, volume: 0.4 }), voice(300, [1300, 1100, 700], { seconds: 0.5, volume: 0.4 })],
+  ended: [tone('sine', [660, 655], { seconds: 2, volume: 0.15 }), tone('sine', [440, 437], { seconds: 2.4, volume: 0.15 })],
 };

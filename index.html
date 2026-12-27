@@ -2,19 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="A cooking game. You are a rat in a chef's hat. Humans want dinner cooked right. Zombies want it rotten." />
+    <meta name="theme-color" content="#0c0705" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐀</text></svg>" />
     <title>Rotten Diner</title>
-    <style>
-      body { margin: 0; font-family: system-ui; color: #fff; background: #120d0c; }
-      canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
-      #ui { position: relative; pointer-events: none; padding: 12px; }
-      #ui button, #ui main { pointer-events: auto; }
-      #ui main { max-width: 360px; padding: 12px; background: #000a; }
-      label, input { display: block; width: 100%; }
-    </style>
   </head>
   <body>
-    <canvas></canvas>
+    <canvas aria-label="The kitchen"></canvas>
     <div id="ui"></div>
     <script type="module" src="/src/app/main.ts"></script>
   </body>

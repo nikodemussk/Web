@@ -1,9 +1,5 @@
-import { PRESETS, SETTING_IDS, SLIDERS, type SettingId, type Settings } from '../data/difficulty.ts';
-
-export interface Save {
-  readonly settings: Settings;
-  readonly best: number;
-}
+import { PRESETS, SETTING_IDS, SLIDERS, type SettingId } from '../data/difficulty.ts';
+import type { Save } from '../session/index.ts';
 /** A function, because a browser can refuse even to hand out its storage. */
 type OpenStore = () => Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -21,7 +17,7 @@ export function parseSave(raw: unknown): Save {
   };
   const settings: Record<SettingId, number> = { ...PRESETS.Normal };
   for (const id of SETTING_IDS) settings[id] = setting(id);
-  return { settings, best: Math.max(0, Math.floor(finite(save.best, 0))) };
+  return { settings, best: Math.max(0, Math.floor(finite(save.best, 0))), muted: save.muted === true };
 }
 
 export function load(open: OpenStore): Save {

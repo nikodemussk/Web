@@ -3,14 +3,25 @@
     "src/data": 0,
     "src/game": 1,
     "src/bot": 2,
-    "src/view": 2,
-    "src/audio": 2,
-    "src/input": 2,
-    "src/ui": 2,
-    "src/save": 2,
-    "src/app": 3
+    "src/session": 3,
+    "src/view": 4,
+    "src/audio": 4,
+    "src/input": 4,
+    "src/ui": 4,
+    "src/save": 4,
+    "src/app": 5
   },
-  "pure": ["src/data", "src/game", "src/bot"],
-  "tables": ["src/data", "src/audio/sounds.ts"],
-  "entry": ["src/app/main.ts"]
+  "pure": [
+    "src/data",
+    "src/game",
+    "src/bot",
+    "src/session"
+  ],
+  "tables": [
+    "src/data",
+    "src/audio/sounds.ts"
+  ],
+  "entry": [
+    "src/app/main.ts"
+  ]
 }
