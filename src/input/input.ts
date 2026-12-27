@@ -1,0 +1,62 @@
+import type { Input } from '../game/index.ts';
+
+const KEYS: Readonly<Record<string, { readonly x?: number; readonly z?: number; readonly action?: true }>> = {
+  ArrowLeft: { x: -1 }, KeyA: { x: -1 }, ArrowRight: { x: 1 }, KeyD: { x: 1 },
+  ArrowUp: { z: -1 }, KeyW: { z: -1 }, ArrowDown: { z: 1 }, KeyS: { z: 1 },
+  Space: { action: true }, KeyE: { action: true },
+};
+const STICK_PIXELS = 60;
+const unit = (v: number): number => Math.max(-1, Math.min(1, v));
+
+function createKeyboard(tap: () => void): () => Input {
+  const down = new Set<string>();
+  addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement || !KEYS[e.code]) return;
+    down.add(e.code);
+    if (KEYS[e.code]?.action && !e.repeat) tap();
+  });
+  addEventListener('keyup', (e) => down.delete(e.code));
+  addEventListener('blur', () => down.clear());
+  return () => {
+    const held = [...down].flatMap((code) => KEYS[code] ?? []);
+    const sum = (axis: 'x' | 'z'): number => held.reduce((n, key) => n + (key[axis] ?? 0), 0);
+    return { x: sum('x'), z: sum('z'), action: held.some((key) => key.action) };
+  };
+}
+
+/** Drag on the left half of `surface` to steer, tap the right half to act. */
+function createTouch(surface: HTMLElement, tap: () => void): () => { x: number; z: number } {
+  let stick: { id: number; x0: number; y0: number; x: number; z: number } | null = null;
+  surface.addEventListener('pointerdown', (e) => {
+    if (e.clientX > innerWidth / 2) tap();
+    else stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, z: 0 };
+  });
+  addEventListener('pointermove', (e) => {
+    if (stick?.id !== e.pointerId) return;
+    stick.x = (e.clientX - stick.x0) / STICK_PIXELS;
+    stick.z = (e.clientY - stick.y0) / STICK_PIXELS;
+  });
+  const release = (e: PointerEvent): void => {
+    if (stick?.id === e.pointerId) stick = null;
+  };
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  return () => stick ?? { x: 0, z: 0 };
+}
+
+export function createInput(surface: HTMLElement): { sample(): Input } {
+  /** Keeps a tap that began and ended between two steps. */
+  let tapped = false;
+  const tap = (): void => void (tapped = true);
+  const keyboard = createKeyboard(tap);
+  const touch = createTouch(surface, tap);
+  return {
+    sample() {
+      const keys = keyboard();
+      const stick = touch();
+      const action = tapped || keys.action;
+      tapped = false;
+      return { x: unit(keys.x + stick.x), z: unit(keys.z + stick.z), action };
+    },
+  };
+}

@@ -1,12 +1,14 @@
-# nikodemus.dev — personal playground
+# Rotten Diner
 
-A single-page personal site built with React, TypeScript, and Tailwind.
+A cooking game in the browser. You are a rat inside a head chef's tall hat, steering him by the hair.
+Humans want their food cooked right. Zombies want it rotten, burnt or poisonous. Mix them up and the humans turn.
 
-It exists purely for fun: a choose-your-own-adventure bio, a handful of absurd interactive toys, and a few things you're meant to stumble upon rather than be told about.
+| Command | Does |
+|---|---|
+| `npm install` | Installs everything |
+| `npm run dev` | Runs the game |
+| `npm run check` | Type check, lint and tests |
+| `npm run build` | Builds the site into `dist` |
+| `npm run score` | Runs the clean code scorecard |
 
-## Stack
-
-- React + TypeScript, Vite
-- Tailwind CSS 
-- Framer Motion
-- Matter.js 
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code is laid out and why.

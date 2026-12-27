@@ -1,0 +1,16 @@
+{
+  "rings": {
+    "src/data": 0,
+    "src/game": 1,
+    "src/bot": 2,
+    "src/view": 2,
+    "src/audio": 2,
+    "src/input": 2,
+    "src/ui": 2,
+    "src/save": 2,
+    "src/app": 3
+  },
+  "pure": ["src/data", "src/game", "src/bot"],
+  "tables": ["src/data", "src/audio/sounds.ts"],
+  "entry": ["src/app/main.ts"]
+}
