@@ -39,10 +39,10 @@ export function stationAt(id: string): Point {
   return station.at;
 }
 
-/** Puts the chef 0.6 m in front of a spot, facing it. `side` 1 stands on the door side, -1 on the kitchen side. */
-export function chefBy(s: Mutable<GameState>, at: Point, side: 1 | -1 = 1): void {
-  s.chef.at = { x: at.x, z: at.z + 0.6 * side };
-  s.chef.facing = { x: 0, z: -side };
+/** Puts the chef 0.6 m in front of a spot, facing it. */
+export function chefBy(s: Mutable<GameState>, at: Point): void {
+  s.chef.at = { x: at.x, z: at.z + 0.6 };
+  s.chef.facing = { x: 0, z: -1 };
 }
 
 export const steak = (food: Partial<Food> = {}): Mutable<Food> =>

@@ -6,7 +6,7 @@ import { chefBy, guest, pass, press, REST, run, scene, stationAt, steak } from '
 
 describe('which spot the button picks', () => {
   it('nothing in reach does nothing, and with food in hand it drops the food at the chef', () => {
-    const middle = { x: 2.2, z: 0.4 };
+    const middle = { x: 0, z: 2.2 };
     expect(intentOf(scene((s) => (s.chef.at = middle)))).toBeNull();
     const start = scene((s) => {
       s.chef.at = middle;
@@ -20,11 +20,11 @@ describe('which spot the button picks', () => {
 
   it('counts reach from a point in front of the chef, so turning round changes the target', () => {
     const facing = (z: number) => scene((s) => {
-      s.chef.at = { x: 0.325, z: -1.55 };
+      s.chef.at = { x: 0.2, z: -0.55 };
       s.chef.facing = { x: 0, z };
       s.foods = [
         steak({ id: 1, place: { in: 'station', id: 'counter-2' } }),
-        steak({ id: 2, place: { in: 'floor', at: { x: 0.325, z: -2.1 } } }),
+        steak({ id: 2, place: { in: 'floor', at: { x: 0.2, z: -1.1 } } }),
       ];
     });
     expect(intentOf(facing(1))).toMatchObject({ do: 'take', food: 1 });
@@ -59,7 +59,7 @@ describe('which spot the button picks', () => {
 
   it('with two guests it serves the one in front', () => {
     const start = scene((s) => {
-      chefBy(s, pass(1), -1);
+      chefBy(s, pass(1));
       s.customers = [guest('human', 0), guest('human', 1)];
       s.foods = [steak()];
     });
@@ -71,7 +71,7 @@ describe('what is paid', () => {
   it.each([['human', 1.2, 1, 16], ['human', 1.2, 0.5, 12], ['zombie', 2, 1, 26], ['zombie', 2, 0.5, 21]] as const)(
     'a %s eating heat %f at patience %f pays %i', (kind, heat, patience, coins) => {
       const start = scene((s) => {
-        chefBy(s, pass(), -1);
+        chefBy(s, pass());
         s.customers = [guest(kind, 0, patience)];
         s.foods = [steak({ prep: { stage: 'heating', heat } })];
       });
@@ -103,9 +103,9 @@ describe('events', () => {
 
 describe('zombies on the loose', () => {
   it('a second zombie cannot bite within 1.2 s of the first bite', () => {
-    const zombie = (id: number, x: number) => ({ id, kind: 'zombie' as const, wants: 'meat' as const, at: { x, z: 0.4 }, phase: { is: 'loose' as const } });
+    const zombie = (id: number, x: number) => ({ id, kind: 'zombie' as const, wants: 'meat' as const, at: { x, z: 1.6 }, phase: { is: 'loose' as const } });
     const start = scene((s) => {
-      s.chef.at = { x: 0, z: 0.4 };
+      s.chef.at = { x: 0, z: 1.6 };
       s.customers = [zombie(1, 0.3), zombie(2, -0.3)];
     });
     expect(run(start, 1.1).types).toEqual(['bitten']);
@@ -114,9 +114,9 @@ describe('zombies on the loose', () => {
 
   it('smells bad food at 0.75 m but not at 0.85 m', () => {
     const at = (x: number) => step(scene((s) => {
-      s.chef.at = { x: -2.2, z: 0.6 };
-      s.customers = [{ id: 1, kind: 'zombie', wants: 'meat', at: { x: 1, z: 0.4 }, phase: { is: 'loose' } }];
-      s.foods = [steak({ prep: { stage: 'heating', heat: 2 }, place: { in: 'floor', at: { x: 1 + x, z: 0.4 } } })];
+      s.chef.at = { x: -2.2, z: 1.6 };
+      s.customers = [{ id: 1, kind: 'zombie', wants: 'meat', at: { x: 1, z: 1.6 }, phase: { is: 'loose' } }];
+      s.foods = [steak({ prep: { stage: 'heating', heat: 2 }, place: { in: 'floor', at: { x: 1 + x, z: 1.6 } } })];
     }), REST).events.map((e) => e.type);
     expect(at(0.75)).toEqual(['calmed']);
     expect(at(0.85)).toEqual([]);
@@ -126,12 +126,12 @@ describe('zombies on the loose', () => {
 describe('walking', () => {
   it('pushes a body out of the nearest side of the island and back inside the room', () => {
     const near = (x: number, z: number) => standable({ x, z });
-    expect(near(-1.4, -0.8)).toEqual({ x: -1.57, z: -0.8 });
-    expect(near(1.4, -0.8)).toEqual({ x: 1.57, z: -0.8 });
-    expect(near(0, -1.3).z).toBeCloseTo(-1.47);
-    expect(near(0, -0.3).z).toBeCloseTo(-0.13);
-    expect(near(9, 9).x).toBeCloseTo(2.93);
-    expect(near(9, 9).z).toBeCloseTo(2.53);
+    expect(near(-1.4, 0.5)).toEqual({ x: -1.57, z: 0.5 });
+    expect(near(1.4, 0.5)).toEqual({ x: 1.57, z: 0.5 });
+    expect(near(0, 0.1).z).toBeCloseTo(-0.06);
+    expect(near(0, 0.9).z).toBeCloseTo(1.13);
+    expect(near(9, -9).x).toBeCloseTo(2.93);
+    expect(near(9, -9).z).toBeCloseTo(-2.53);
   });
 
   it('takes the shorter way round the island', () => {
@@ -144,8 +144,8 @@ describe('walking', () => {
       }
       return total;
     };
-    expect(length({ x: 1, z: -1.7 }, { x: 1, z: 0.4 })).toBeLessThan(3);
-    expect(length({ x: -1, z: -1.7 }, { x: -1, z: 0.4 })).toBeLessThan(3);
+    expect(length({ x: 1, z: -0.8 }, { x: 1, z: 1.2 })).toBeLessThan(3);
+    expect(length({ x: -1, z: -0.8 }, { x: -1, z: 1.2 })).toBeLessThan(3);
     expect(length({ x: 2.2, z: 0 }, { x: 2.2, z: 0.4 })).toBeCloseTo(0.4);
   });
 

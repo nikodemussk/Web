@@ -15,7 +15,7 @@ const raw = { stage: 'heating', heat: 0 } as const;
 /** The chef hands `dish` to a seated guest. */
 const serve = (kind: 'human' | 'zombie', dish: Parameters<typeof steak>[0]) =>
   press(scene((s) => {
-    chefBy(s, pass(), -1);
+    chefBy(s, pass());
     s.customers = [guest(kind)];
     s.foods = [steak(dish)];
   }));
@@ -48,7 +48,7 @@ describe('food', () => {
 
   it.each([[0, 'raw'], [100, 'rotten']] as const)('a crate with %i%% rotten stock gives food that is %s after 9 s', (rotten, quality) => {
     const start = scene((s) => {
-      s.chef.at = { x: -2.3, z: -1.8 };
+      s.chef.at = { x: -2.3, z: 0.17 };
       s.chef.facing = { x: -1, z: 0 };
     }, { rotten });
     const grabbed = press(start);
@@ -151,7 +151,7 @@ describe('patience and zombies', () => {
 
   it('a loose zombie bites the nearer human, who turns, and then hunts on', () => {
     const start = scene((s) => {
-      s.chef.at = { x: 0, z: -1.7 };
+      s.chef.at = { x: 0, z: 2 };
       s.customers = [guest('zombie', 0, 0.001), guest('human', 1)];
     });
     const { state, events } = run(start, 1);
@@ -163,9 +163,9 @@ describe('patience and zombies', () => {
   });
 
   const loose = (s: Parameters<NonNullable<Parameters<typeof scene>[0]>>[0]) => {
-    s.chef.at = { x: 0, z: 0.4 };
+    s.chef.at = { x: 0, z: 1.6 };
     s.chef.facing = { x: 1, z: 0 };
-    s.customers = [{ id: 200, kind: 'zombie', wants: 'meat', at: { x: 1, z: 0.4 }, phase: { is: 'loose' } }];
+    s.customers = [{ id: 200, kind: 'zombie', wants: 'meat', at: { x: 1, z: 1.6 }, phase: { is: 'loose' } }];
   };
 
   it('bad food handed to a loose zombie calms it', () => {
@@ -180,7 +180,7 @@ describe('patience and zombies', () => {
   it.each([['burnt', burnt, 3], ['raw', raw, 2]] as const)('%s food on the floor near a loose zombie', (_, prep, lives) => {
     const start = scene((s) => {
       loose(s);
-      s.foods = [steak({ prep, place: { in: 'floor', at: { x: 0.6, z: 0.4 } } })];
+      s.foods = [steak({ prep, place: { in: 'floor', at: { x: 0.6, z: 1.6 } } })];
     });
     expect(run(start, 5).state.score.lives).toBe(lives);
   });
@@ -189,7 +189,7 @@ describe('patience and zombies', () => {
 describe('moving', () => {
   it('reaches 5.2 m/s, and a wobbly chef gets going later', () => {
     const travelled = (wobble: number, seconds: number): number => {
-      const start = scene((s) => (s.chef.at = { x: -2.2, z: 0.6 }), { wobble });
+      const start = scene((s) => (s.chef.at = { x: -2.2, z: 1.6 }), { wobble });
       return run(start, seconds, { x: 1, z: 0, action: false }).state.chef.at.x + 2.2;
     };
     expect(travelled(0, 0.7) - travelled(0, 0.5)).toBeCloseTo(5.2 * 0.2, 1);
