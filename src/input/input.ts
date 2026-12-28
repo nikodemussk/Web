@@ -10,6 +10,12 @@ const SKILL_KEYS: Readonly<Record<string, SkillId>> = { ShiftLeft: 'dash', Shift
 const STICK_PIXELS = 60;
 const unit = (v: number): number => Math.max(-1, Math.min(1, v));
 
+interface Steering {
+  /** The pause key. */
+  readonly pause: () => void;
+  /** Whether touching the picture steers the chef now. */
+  readonly isOn: () => boolean;
+}
 interface Taps { readonly act: () => void; readonly pause: () => void; readonly use: (skill: SkillId) => void }
 
 function createKeyboard({ act, pause, use }: Taps): () => Omit<Input, 'skill'> {
@@ -33,9 +39,10 @@ function createKeyboard({ act, pause, use }: Taps): () => Omit<Input, 'skill'> {
 }
 
 /** Drag on the left half of `surface` to steer, tap the right half to act. */
-function createTouch(surface: HTMLElement, tap: () => void): () => { x: number; z: number } {
+function createTouch(surface: HTMLElement, { tap, isOn }: { tap: () => void; isOn: () => boolean }): () => { x: number; z: number } {
   let stick: { id: number; x0: number; y0: number; x: number; z: number } | null = null;
   surface.addEventListener('pointerdown', (e) => {
+    if (!isOn()) return;
     if (e.clientX > innerWidth / 2) tap();
     else stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, z: 0 };
   });
@@ -59,14 +66,14 @@ interface PlayerInput {
   readonly use: (skill: SkillId) => void;
 }
 
-export function createInput(surface: HTMLElement, pause: () => void): PlayerInput {
+export function createInput(surface: HTMLElement, { pause, isOn }: Steering): PlayerInput {
   /** Keeps a tap that began and ended between two steps. */
   let tapped = false;
   let skill: SkillId | null = null;
   const act = (): void => void (tapped = true);
   const use = (wanted: SkillId): void => void (skill = wanted);
   const keyboard = createKeyboard({ act, pause, use });
-  const touch = createTouch(surface, act);
+  const touch = createTouch(surface, { tap: act, isOn });
   return {
     use,
     sample() {

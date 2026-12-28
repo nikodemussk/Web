@@ -12,6 +12,7 @@ import { badgesOf } from '../src/view/badges.ts';
 import { frameRoom } from '../src/view/camera.ts';
 import { paintOf } from '../src/view/dish.ts';
 import { createEntrance } from '../src/view/entrance.ts';
+import { createLoad } from '../src/view/load.ts';
 import { CHEF_JOINTS, createGait } from '../src/view/gait.ts';
 import { partsOf } from '../src/view/models.ts';
 import { GUEST_JOINTS, lookOf, ZOMBIE_JOINTS } from '../src/view/person.ts';
@@ -166,8 +167,8 @@ describe('the rat', () => {
     const steering = scene((s) => (s.chef = { ...s.chef, facing: { x: 1, z: 0 }, velocity: { x: 0.4, z: 4.9 } }));
     const now = { time: 1, seconds: 1 / 60 };
     const pull = (prev: typeof running, next: typeof running) => {
-      let last = measure({ prev, next }, now).pull;
-      for (let i = 0; i < 10; i++) last = measure({ prev, next }, now).pull;
+      let last = measure({ prev, next, isLoaded: false }, now).pull;
+      for (let i = 0; i < 10; i++) last = measure({ prev, next, isLoaded: false }, now).pull;
       return { ...last };
     };
     expect(pull(running, running).right).toBeCloseTo(0);
@@ -182,5 +183,32 @@ describe('quality', () => {
     const steps = ([0.5, 0.75, 1, 1.5, 2] as const).map((ratio) => EFFECTS[ratio]);
     const costs = steps.map(({ shadow, furShells, samples, bloom, grain }) => [shadow.size / shadow.every, furShells, samples, Number(bloom), Number(grain)]);
     costs.slice(1).forEach((cost, i) => cost.forEach((value, k) => expect(value).toBeGreaterThanOrEqual(costs[i]?.[k] ?? 0)));
+  });
+});
+
+describe('a carried stove', () => {
+  const placed = { id: 'stove-0', item: 'stove', col: 3, row: 3 } as const;
+  const show = (chef: { x: number; z: number }, layout: readonly { id: string; item: 'stove'; col: number; row: number }[] = []) => {
+    const [move, thing, by] = [createLoad(), new Object3D(), new Object3D()];
+    by.position.set(chef.x, 0, chef.z);
+    const wait = (carrier: Object3D | null) => {
+      for (let i = 0; i < 90; i++) move(thing, { placed, layout, by: carrier }, { time: i / 60, seconds: 1 / 60 });
+      return thing.position.clone();
+    };
+    return { up: wait(by), down: wait(null) };
+  };
+
+  it('rises in front of the chef and comes down on its tile', () => {
+    const { up, down } = show({ x: 0.7, z: 1 });
+    expect(up.y).toBeGreaterThan(0.3);
+    expect(up.z).toBeGreaterThan(1.5);
+    expect(down.y).toBe(0);
+    expect(down.x).toBeCloseTo(-4.55 + 3.5 * 0.7);
+  });
+
+  it('goes over what is in the way, and never through a wall', () => {
+    const inTheWay = { ...placed, id: 'stove-1', col: 7, row: 4 };
+    expect(show({ x: 0.7, z: 0.6 }, [inTheWay]).up.y).toBeGreaterThan(show({ x: 0.7, z: 0.6 }).up.y + 0.4);
+    expect(show({ x: 4.28, z: 1 }).up.x).toBeLessThanOrEqual(4.2);
   });
 });

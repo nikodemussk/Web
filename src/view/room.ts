@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { idsOf } from '../data/ids.ts';
 import { ITEMS, type ItemId } from '../data/items.ts';
-import { DOOR, tileCentre, type Point, type Tile } from '../data/kitchen.ts';
-import type { Layout } from '../game/index.ts';
+import { DOOR, type Point } from '../data/kitchen.ts';
+import type { Layout, Placed } from '../game/index.ts';
+import { createLoad } from './load.ts';
 import { createShade } from './shade.ts';
 import { meshesOf, partsOf, type Models } from './models.ts';
 import { clamp, follow, mix, type Moment } from './motion.ts';
 import { createCoat, createPainted } from './surface.ts';
 
-/** What the player carries, and the tile it is over. */
-interface Carried { readonly at: Tile; readonly held: string | null }
+/** What the chef carries, and the chef. */
+interface Carried { readonly thing: Placed; readonly by: THREE.Object3D }
 
 export interface Room {
   readonly root: THREE.Object3D;
   /** Height of the spot where food lies on a station. */
   readonly heightOf: (stationId: string) => number;
-  /** Puts the equipment where the layout says, and what is carried over its tile. */
+  /** Puts the equipment where the layout says, and what is carried in front of the chef. */
   readonly arrange: (layout: Layout, carried: Carried | null, now: Moment) => void;
   /** The door opens for whoever is near it. */
   readonly swing: (people: readonly Point[], now: Moment) => void;
@@ -26,9 +27,6 @@ export const FLOOR_HEIGHT = 0.02;
 
 const DOOR_REACH = 0.9;
 const WIDE_OPEN = 1.35;
-/** Metres. How high something is carried, and how fast it glides to its place. */
-const CARRY_HEIGHT = 0.35;
-const GLIDE = 18;
 const ITEM_IDS = idsOf(ITEMS);
 const NO_SHADOW = ['floor', 'slate', 'glass', 'sign'];
 
@@ -52,6 +50,7 @@ function sharpen({ map, normalMap, roughnessMap }: THREE.MeshStandardMaterial): 
 function createEquipment(root: THREE.Object3D, unitOf: (item: ItemId) => THREE.Object3D) {
   const things = new Map<string, THREE.Object3D>();
   const shade = createShade();
+  const moveLoad = createLoad();
   let shown: Layout = [];
   const add = (id: string, item: ItemId): void => {
     const thing = unitOf(item).clone().add(shade.clone());
@@ -59,17 +58,16 @@ function createEquipment(root: THREE.Object3D, unitOf: (item: ItemId) => THREE.O
     root.add(thing);
   };
   return (layout: Layout, carried: Carried | null, now: Moment): void => {
+    const all = carried ? [...layout, carried.thing] : layout;
     if (layout !== shown) {
-      for (const { id, item } of layout) if (!things.has(id)) add(id, item);
-      const here = new Set(layout.map(({ id }) => id));
+      for (const { id, item } of all) if (!things.has(id)) add(id, item);
+      const here = new Set(all.map(({ id }) => id));
       things.forEach((thing, id) => (thing.visible = here.has(id)));
       shown = layout;
     }
-    for (const placed of layout) {
-      const isCarried = placed.id === carried?.held;
-      const { x, z } = tileCentre(isCarried ? carried.at : placed);
+    for (const placed of all) {
       const thing = things.get(placed.id);
-      thing?.position.lerp({ x, y: isCarried ? CARRY_HEIGHT : 0, z }, carried ? follow(GLIDE, now) : 1);
+      if (thing) moveLoad(thing, { placed, layout, by: placed === carried?.thing ? carried.by : null }, now);
     }
   };
 }

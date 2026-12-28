@@ -92,7 +92,7 @@ type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonl
 export type GameState = DeepReadonly<Shift>;
 
 export type GameEvent = { readonly at: Point } & (
-  | { readonly type: 'grabbed' | 'placed' | 'thrown' | 'landed' | 'binned' | 'chopped' }
+  | { readonly type: 'grabbed' | 'placed' | 'thrown' | 'landed' | 'binned' | 'chopped' | 'lifted' | 'setDown' }
   | { readonly type: 'prepared' | 'spoiled'; readonly quality: Quality }
   | { readonly type: 'arrived' | 'sickened' | 'turned' | 'stormedOut' | 'brokeLoose' | 'staggered' | 'hordeNear' | 'burstIn' | 'leapt' | 'squeaked' }
   | { readonly type: 'fed' | 'calmed'; readonly coins: number; readonly streak: number; readonly thrown: boolean }

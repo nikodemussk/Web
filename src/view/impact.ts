@@ -21,6 +21,8 @@ const NOTHING: Impact = { shake: 0, height: 0 };
 /** How hard each event hits the eye. The compiler asks for a row when the game gains a new event. */
 const IMPACTS: Readonly<Record<GameEvent['type'], Impact>> = {
   grabbed: NOTHING, placed: { splash: splash(DUST, 5, [0.8, 0.05]), shake: 0, height: TABLE }, thrown: NOTHING,
+  lifted: { splash: splash(DUST, 10, [1.2, 0.09]), shake: 0, height: FLOOR },
+  setDown: { splash: splash(DUST, 26, [2.2, 0.13]), shake: 0.3, height: FLOOR },
   landed: { splash: splash(CRUMBS, 12, [1.6, 0.07]), shake: 0.1, height: FLOOR },
   binned: { splash: splash(DUST, 8, [1.2, 0.07]), shake: 0, height: TABLE },
   chopped: { splash: splash(CRUMBS, 9, [1.8, 0.05]), shake: 0.08, height: TABLE },

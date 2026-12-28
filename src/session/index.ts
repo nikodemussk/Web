@@ -2,9 +2,9 @@ import type { Settings } from '../data/difficulty.ts';
 import { NIGHTS } from '../data/nights.ts';
 import { STEPS_PER_SECOND } from '../data/rules.ts';
 import {
-  goalsOf, retune, setUp, spotsOf, startShift, step, type GameEvent, type GameState, type Input, type Spots,
+  goalsOf, retune, setUp, startShift, step, type GameEvent, type GameState, type Input, type Spots,
 } from '../game/index.ts';
-import { EMPTY_HAND, moveHand, type Hand, type HandMove } from './build.ts';
+import { direct, EMPTY_HAND, spotsNow, work, type Hand, type HandMove } from './build.ts';
 import { noticeFor } from './notices.ts';
 import { isOpenNight, nextNight, wonNights, withRecord, type NightRecord } from './progress.ts';
 
@@ -65,7 +65,7 @@ export const toggleMute = (session: Session): Session =>
 export const pause = (session: Session): Session => (session.phase === 'playing' ? togglePause(session) : session);
 
 /** Whether time runs. It also runs behind the menu, where the kitchen shows itself off. */
-export const isRunning = ({ phase }: Session): boolean => phase === 'menu' || phase === 'playing';
+export const isRunning = ({ phase }: Session): boolean => phase === 'menu' || phase === 'kitchen' || phase === 'playing';
 
 export function tune(session: Session, settings: Settings): Session {
   const save = { ...session.save, settings };
@@ -83,13 +83,15 @@ export const openKitchen = (session: Session): Session =>
   open('kitchen', { save: session.save, night: followingNight(session) }, session.next.rng);
 export const resetKitchen = (session: Session): Session => openKitchen({ ...session, save: { ...session.save, spots: {} } });
 
-export function rearrange(session: Session, move: HandMove): Session {
-  if (session.phase !== 'kitchen') return session;
-  const { layout } = session.next;
-  const bench = moveHand({ hand: session.hand, layout }, move);
-  if (bench.layout === layout) return { ...session, hand: bench.hand };
-  const save = { ...session.save, spots: { ...session.save.spots, ...spotsOf(bench.layout) } };
-  return { ...openKitchen({ ...session, save }), hand: bench.hand };
+/** Points at something in the kitchen, for the chef to bring or to put his load there. */
+export const rearrange = (session: Session, move: HandMove): Session =>
+  session.phase === 'kitchen' ? { ...session, hand: direct({ hand: session.hand, state: session.next }, move) } : session;
+
+function workStep(session: Session, input: Input): { session: Session; events: readonly GameEvent[] } {
+  const { hand, state, events } = work({ hand: session.hand, state: session.next }, input);
+  const spots = events.length > 0 ? { ...session.save.spots, ...spotsNow({ hand, state }) } : session.save.spots;
+  const save = spots === session.save.spots ? session.save : { ...session.save, spots };
+  return { session: { ...session, prev: session.next, next: state, hand, save }, events };
 }
 
 /** Plays one step. The events are what the player should hear: none from behind the menu. */
@@ -97,7 +99,7 @@ export function advance(session: Session, input: Input): { session: Session; eve
   switch (session.phase) {
     case 'menu': return { session: demoStep(session, input), events: [] };
     case 'playing': return playStep(session, input);
-    case 'kitchen':
+    case 'kitchen': return workStep(session, input);
     case 'paused':
     case 'over': return { session, events: [] };
   }

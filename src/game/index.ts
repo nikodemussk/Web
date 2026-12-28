@@ -1,9 +1,9 @@
-export { retune, secondsLeft, startShift, step } from './shift.ts';
+export { retune, secondsLeft, startShift, step, stroll } from './shift.ts';
 export { intentOf } from './chef.ts';
 export { multiplierOf } from './score.ts';
 export { servingPoint } from './customers.ts';
 export { accepts, foodPosition, isBad, qualityOf, stationOf } from './food.ts';
-export { arrange, moveItem, sameTile, spotsOf, type Layout, type Problem, type Spots } from './layout.ts';
+export { arrange, isOnFloor, moveItem, sameTile, spotsOf, without, type Layout, type Placed, type Problem, type Spots } from './layout.ts';
 export { goalsOf, nightOf, setUp, skillsAfter, type Setup } from './night.ts';
 export { planOf, type Station } from './plan.ts';
 export { waitFor } from './skills.ts';

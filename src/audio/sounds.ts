@@ -23,6 +23,8 @@ const MOAN = voice(74, [320, 720, 260], { seconds: 1.5, volume: 0.4 });
 const SOUNDS: Readonly<Record<GameEvent['type'], readonly Layer[]>> = {
   grabbed: [noise('bandpass', 900, { seconds: 0.1, volume: 0.35 }), tone('triangle', [520, 700], { seconds: 0.08, volume: 0.06 })],
   placed: [noise('lowpass', 420, { seconds: 0.12, volume: 0.6 })],
+  lifted: [noise('bandpass', 420, { seconds: 0.16, volume: 0.6 }), voice(120, [420, 900, 380], { seconds: 0.28, volume: 0.3 })],
+  setDown: [noise('lowpass', 210, { seconds: 0.26, volume: 1 }), noise('bandpass', 1500, { seconds: 0.12, volume: 0.25 })],
   thrown: [noise('bandpass', 1300, { seconds: 0.22, volume: 0.5 }), tone('sine', [380, 760], { seconds: 0.18, volume: 0.06 })],
   landed: [noise('lowpass', 500, { seconds: 0.14, volume: 0.9 }), noise('bandpass', 1500, { seconds: 0.09, volume: 0.3 })],
   staggered: [tone('triangle', [420, 130], { seconds: 0.22, volume: 0.4 }), noise('lowpass', 700, { seconds: 0.1, volume: 0.9 })],

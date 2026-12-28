@@ -25,8 +25,13 @@ export interface Gait {
   readonly yank: number;
   readonly pull: Pull;
   readonly holding: boolean;
+  /** 0 to 1: how much a heavy load bends him. */
+  readonly load: number;
   readonly wobble: number;
 }
+
+/** Two states of the game to draw between. */
+export interface Performance { readonly prev: GameState; readonly next: GameState; readonly isLoaded: boolean }
 
 const SPEED_LIMIT = RULES.chefSpeed * 0.9;
 
@@ -39,15 +44,16 @@ function isPulled({ prev, next }: { prev: GameState; next: GameState }): boolean
 
 /** Remembers what the state does not say: how far the legs and the turn have got. */
 export function createGait(root: Object3D) {
-  let [pace, phase, yank, pressed] = [0, 0, 0, false];
+  let [pace, phase, yank, pressed, load] = [0, 0, 0, false, 0];
   const pull = { right: 0, ahead: 0 };
-  return (frame: { prev: GameState; next: GameState }, now: Moment): Gait => {
+  return (frame: Performance, now: Moment): Gait => {
     const { velocity, facing, pressing } = frame.next.chef;
     const speed = Math.hypot(velocity.x, velocity.z);
     pace = mix(pace, clamp(speed / RULES.chefSpeed), follow(14, now));
     phase += speed * now.seconds * STRIDE * 0.75;
     yank = pressing && !pressed ? 1 : Math.max(0, yank - now.seconds * 3);
     pressed = pressing;
+    load = mix(load, frame.isLoaded ? 1 : 0, follow(9, now));
     const heading = speed > 0.3 ? Math.atan2(velocity.x, velocity.z) : Math.atan2(facing.x, facing.z);
     root.rotation.y += angleTo(root.rotation.y, heading) * follow(12, now);
     const side = angleTo(root.rotation.y, Math.atan2(facing.x, facing.z));
@@ -55,7 +61,7 @@ export function createGait(root: Object3D) {
     pull.right = mix(pull.right, Math.sin(side) * grip, follow(16, now));
     pull.ahead = mix(pull.ahead, Math.cos(side) * grip, follow(16, now));
     return {
-      pace, phase, pull, yank: Math.sin(yank * Math.PI), wobble: frame.next.settings.wobble / 100,
+      pace, phase, pull, load, yank: Math.sin(yank * Math.PI), wobble: frame.next.settings.wobble / 100,
       holding: frame.next.foods.some((food) => food.place.in === 'hand'),
     };
   };

@@ -5,7 +5,7 @@ import { DOOR, GRID, SEATS } from '../src/data/kitchen.ts';
 import { NIGHTS } from '../src/data/nights.ts';
 import { SKILL_IDS, SKILLS } from '../src/data/skills.ts';
 import {
-  arrange, goalsOf, intentOf, moveItem, planOf, setUp, skillsAfter, spotsOf, startShift, step, waitFor, type GameState, type Layout,
+  arrange, goalsOf, intentOf, moveItem, planOf, setUp, skillsAfter, spotsOf, startShift, step, waitFor, type GameState, type Input, type Layout,
 } from '../src/game/index.ts';
 import {
   advance, chooseNight, followingNight, newsAfter, openKitchen, openMenu, rearrange, resetKitchen, startPlaying, wonNights, type Save, type Session,
@@ -159,44 +159,103 @@ describe('winning a night', () => {
   });
 });
 
-describe('the hand in the kitchen', () => {
+describe('the chef moves the kitchen', () => {
   const save: Save = { settings: PRESETS.Normal, records: [], spots: {}, muted: false };
   const kitchen = openKitchen(openMenu(save, 1));
+  const everything = openKitchen(openMenu({ ...save, records: Array.from({ length: ALL }, () => ({ stars: 3, coins: 1 })) }, 1));
   const over = (col: number, row: number) => ({ top: { col, row }, floor: { col, row } });
   const home = tileOf(kitchen.next.layout, 'stove-0');
-  const at = (session: Session) => tileOf(session.next.layout, 'stove-0');
+  const at = (session: Session, id = 'stove-0') => tileOf(session.next.layout, id);
+  const point = (session: Session, [col, row]: readonly [number, number]) =>
+    rearrange(rearrange(session, { do: 'press', aim: over(col, row) }), { do: 'release', aim: over(col, row) });
+  const hold = (session: Session, input: Partial<Input>, steps: number): Session => {
+    let now = session;
+    for (let i = 0; i < steps; i++) now = advance(now, { ...REST, ...input }).session;
+    return now;
+  };
+  /** Waits until the chef has done everything he was told, 12 seconds at most. */
+  const work = (session: Session): Session => {
+    let now = session;
+    for (let i = 0; i < 720 && now.hand.errands.length > 0; i++) now = advance(now, REST).session;
+    expect(now.hand.errands).toEqual([]);
+    return now;
+  };
+  const lifted = work(point(kitchen, [home.col, home.row]));
 
-  it('drags and drops, and remembers the place', () => {
-    const picked = rearrange(kitchen, { do: 'press', aim: over(home.col, home.row) });
-    expect(picked.hand.held).toBe('stove-0');
-    const dropped = rearrange(rearrange(picked, { do: 'drag', aim: over(5, 5) }), { do: 'release' });
-    expect(at(dropped)).toEqual({ col: 5, row: 5 });
-    expect(dropped.hand.held).toBeNull();
-    expect(dropped.save.spots['stove-0']).toEqual({ col: 5, row: 5 });
-    expect(at(startPlaying(dropped, 9))).toEqual({ col: 5, row: 5 });
-    expect(at(resetKitchen(dropped))).toEqual(home);
+  it('with keys he walks up, lifts, carries and puts down', () => {
+    const { col, row } = tileOf(kitchen.next.layout, 'board-0');
+    const beside = hold(work(point(kitchen, [col, row + 1])), { z: -1 }, 10);
+    expect(beside.hand.at).toEqual({ col, row });
+    const up = hold(hold(beside, { action: true }, 5), {}, 2);
+    expect(up.hand.held?.id).toBe('board-0');
+    expect(up.next.layout.some(({ id }) => id === 'board-0')).toBe(false);
+    const away = hold(up, { z: 1 }, 20);
+    const down = hold(away, { action: true }, 1);
+    expect(down.hand.held).toBeNull();
+    expect(at(down, 'board-0')).toEqual(away.hand.at);
+    expect(down.save.spots['board-0']).toEqual(away.hand.at);
   });
 
-  it('also works with two taps, and a tap on the table top means the table and not the floor behind it', () => {
+  it('fetches what is pointed at and brings it where he is told, on foot', () => {
+    expect(lifted.hand.held?.id).toBe('stove-0');
+    const down = work(point(lifted, [5, 5]));
+    expect(at(down)).toEqual({ col: 5, row: 5 });
+    expect(down.save.spots['stove-0']).toEqual({ col: 5, row: 5 });
+    expect(at(startPlaying(down, 9))).toEqual({ col: 5, row: 5 });
+    expect(at(resetKitchen(down))).toEqual(home);
+  });
+
+  it('is slower with a load', () => {
+    const run10 = (session: Session) => hold(session, { x: 1, z: 0.2 }, 10).next.chef.velocity.x;
+    expect(run10(lifted)).toBeLessThan(run10({ ...lifted, hand: { ...lifted.hand, held: null } }) * 0.7);
+  });
+
+  it('dragging from a thing to a place gives him both errands, and a press on a table top means the table', () => {
     const behind = { top: home, floor: { col: home.col, row: home.row - 1 } };
-    const held = rearrange(rearrange(kitchen, { do: 'press', aim: behind }), { do: 'release' });
-    expect(held.hand.held).toBe('stove-0');
-    expect(at(rearrange(held, { do: 'press', aim: over(5, 5) }))).toEqual({ col: 5, row: 5 });
+    const told = rearrange(rearrange(kitchen, { do: 'press', aim: behind }), { do: 'release', aim: over(10, 5) });
+    expect(told.hand.errands).toEqual([home, { col: 10, row: 5 }]);
+    expect(at(work(told))).toEqual({ col: 10, row: 5 });
   });
 
-  it('works with keys alone', () => {
-    let session = { ...kitchen, hand: { ...kitchen.hand, at: home } };
-    session = rearrange(session, { do: 'use' });
-    session = rearrange(session, { do: 'step', by: { col: 0, row: 1 } });
-    session = rearrange(session, { do: 'use' });
-    expect(at(session)).toEqual({ col: home.col, row: home.row + 1 });
+  it('put down on something else, he takes that up. Nothing gets lost if the night opens then', () => {
+    const bin = tileOf(kitchen.next.layout, 'bin-0');
+    const swapped = work(point(lifted, [bin.col, bin.row]));
+    expect(at(swapped)).toEqual(bin);
+    expect(swapped.hand.held?.id).toBe('bin-0');
+    const playing = startPlaying(swapped, 3);
+    expect(at(playing, 'bin-0')).toEqual(home);
+    expect(playing.next.layout).toHaveLength(kitchen.next.layout.length);
   });
 
-  it('a drop where nothing can stand changes nothing and says why', () => {
-    const picked = rearrange(kitchen, { do: 'press', aim: over(home.col, home.row) });
-    const refused = rearrange(rearrange(picked, { do: 'drag', aim: over(4, 0) }), { do: 'release' });
-    expect(at(refused)).toEqual(home);
-    expect(refused.hand).toMatchObject({ held: null, problem: 'counter' });
+  it('where nothing can stand he keeps it and says why. Escape takes it back', () => {
+    const refused = work(point(lifted, [4, 0]));
+    expect(refused.hand).toMatchObject({ held: { id: 'stove-0' }, problem: 'counter' });
+    const back = work(rearrange(refused, { do: 'cancel' }));
+    expect(back.hand.held).toBeNull();
+    expect(at(back)).toEqual(home);
+  });
+
+  it('a key ends an errand, and pointing outside does nothing', () => {
+    expect(hold(point(kitchen, [0, 2]), { x: 1 }, 1).hand.errands).toEqual([]);
+    expect(point(kitchen, [-1, 2]).hand).toEqual(kitchen.hand);
+  });
+
+  it('gets every single thing to a far corner and back, in the full kitchen', () => {
+    for (const { id, col, row } of everything.next.layout) {
+      const far = work(point(work(point(everything, [col, row])), col < 6 ? [12, 6] : [2, 6]));
+      expect(at(far, id), id).toEqual(col < 6 ? { col: 12, row: 6 } : { col: 2, row: 6 });
+    }
+  });
+
+  it('any 60 errands leave a kitchen in which all can be reached', () => {
+    let session = everything;
+    for (let i = 0; i < 60; i++) {
+      session = work(point(session, [(i * 7 + 3) % GRID.cols, (i * 5 + 1) % GRID.rows]));
+      const all = session.hand.held ? [...session.next.layout, session.hand.held] : session.next.layout;
+      expect(new Set(all.map(({ id }) => id)).size).toBe(everything.next.layout.length);
+    }
+    const { layout } = startPlaying(session, 1).next;
+    for (const { id } of layout) expect(reaches(layout, id), id).toBe(true);
   });
 
   it('cannot move anything during a shift', () => {

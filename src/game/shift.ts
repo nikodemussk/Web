@@ -65,6 +65,15 @@ export function step(state: GameState, input: Input): { state: GameState; events
   return { state: shift, events };
 }
 
+/** One step in the closed kitchen: the chef only walks. He holds still better than in the rush of a shift. */
+export function stroll(state: GameState, input: Input): GameState {
+  const shift = writableCopy({ ...state, settings: { ...state.settings, wobble: 0 } });
+  moveChef(shift, input);
+  shift.chef.pressing = input.action;
+  shift.tick++;
+  return { ...shift, settings: state.settings };
+}
+
 /** Changes the difficulty in the middle of a shift. Lives already lost stay lost. */
 export function retune(state: GameState, chosen: Settings): GameState {
   const settings = bend(chosen, state);

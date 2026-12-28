@@ -60,6 +60,8 @@ h2 { font-size: 18px; margin: 18px 0 6px; }
 .bar { pointer-events: auto; margin: 0 auto auto; max-width: 640px; padding: 12px 18px 14px; border: 1px solid var(--line); border-radius: 16px; background: #0c0705eb; text-align: center; }
 .bar p { margin: 0; min-height: 24px; }
 .bar .go { margin-top: 10px; justify-content: center; }
+.bar .legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 15px; }
+.legend kbd { margin-right: 3px; background: var(--steel); }
 .bad { color: var(--bad); font-weight: 700; }
 .skills { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
 .skills button { min-width: 112px; touch-action: manipulation; }
@@ -72,11 +74,11 @@ h2 { font-size: 18px; margin: 18px 0 6px; }
 /* The guests' orders are at the top middle, so nothing else may stand there. */
 @media (orientation: landscape) {
   .hud { flex-direction: column; align-items: flex-start; }
-  .bar { max-width: 760px; }
+  .bar { width: min(100%, 780px); max-width: none; }
   .hands { align-self: flex-start; }
   .hud button { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); }
 }
 @media (min-width: 900px) { .menu { margin-left: 0; } }
 @media (max-width: 480px) { .hud { gap: 4px 12px; font-size: 16px; } .hud button { padding: 0 12px; } }
-.keys.touch { display: none; }
-@media (pointer: coarse) { .keys.touch { display: block; } .keys.keyboard, .hint kbd, .skills kbd { display: none; } }
+.keys.touch, .bar .keys.touch { display: none; }
+@media (pointer: coarse) { .keys.touch, .bar .keys.touch { display: block; } .keys.keyboard, .bar .keys.keyboard, .hint kbd, .skills kbd { display: none; } }

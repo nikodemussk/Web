@@ -1,6 +1,6 @@
 import { STEP } from '../data/rules.ts';
 import type { Point, Tile } from '../data/kitchen.ts';
-import { intentOf, planOf, type GameEvent, type GameState, type Intent, type Problem } from '../game/index.ts';
+import { intentOf, planOf, type GameEvent, type GameState, type Intent, type Placed, type Problem } from '../game/index.ts';
 import { createImpacts } from './impact.ts';
 import { createAim, type Aim } from './aim.ts';
 import { createAir } from './air.ts';
@@ -26,11 +26,11 @@ interface Frame {
   /** What happened since the last frame. */
   readonly events: readonly GameEvent[];
   readonly frameMs: number;
-  /** The player's hand while the kitchen is rearranged, or null during a shift. */
+  /** What the chef's hands do while the kitchen is rearranged, or null during a shift. */
   readonly hand: Carrying | null;
 }
-/** What the hand carries, and over which tile. */
-interface Carrying { readonly at: Tile; readonly held: string | null; readonly problem: Problem | null }
+/** What he carries, and the tile in front of him. */
+interface Carrying { readonly at: Tile; readonly held: Placed | null; readonly problem: Problem | null }
 
 export interface View {
   readonly draw: (frame: Frame) => void;
@@ -46,13 +46,11 @@ const CHEST = 1.3;
 /** Turns game time into the time that passed since the last frame. Tells when another shift has begun. */
 function createTime(): (frame: Frame) => Moment & { readonly isNewShift: boolean } {
   let last = 0;
-  return ({ prev, alpha, hand, frameMs }) => {
+  return ({ prev, alpha }) => {
     const time = (prev.tick + alpha) * STEP;
     const passed = time - last;
     last = time;
-    /* No time passes while the player moves furniture, but the picture must still follow the hand. */
-    const seconds = hand ? frameMs / 1000 : passed;
-    return { time, seconds: Math.min(LONGEST_STEP, Math.max(0, seconds)), isNewShift: passed < -STEP };
+    return { time, seconds: Math.min(LONGEST_STEP, Math.max(0, passed)), isNewShift: passed < -STEP };
   };
 }
 
@@ -117,10 +115,9 @@ function build(canvas: HTMLCanvasElement, models: Models): View {
     if (isNewShift) [people, foods, impacts].forEach((crowd) => crowd.clear());
     stage.kick(impacts.add(frame.events, now.time));
     impacts.show(now.time, signScale(stage));
-    room.arrange(next.layout, hand, now);
     blueprint.show(hand);
-    chef.update(frame, now);
-    chef.root.visible = !hand;
+    chef.update({ prev, next, alpha, isLoaded: Boolean(hand?.held) }, now);
+    room.arrange(next.layout, hand?.held ? { thing: hand.held, by: chef.root } : null, now);
     people.update(frame, now);
     room.swing(next.customers.map((c) => c.at), now);
     foods.update(next, now);

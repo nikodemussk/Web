@@ -1,6 +1,5 @@
 import { createAudio } from '../audio/audio.ts';
 import { BOTS } from '../bot/index.ts';
-import { tileCentre } from '../data/kitchen.ts';
 import type { GameEvent } from '../game/index.ts';
 import type { SkillId } from '../data/skills.ts';
 import { createHandInput } from '../input/hand.ts';
@@ -8,7 +7,7 @@ import { createInput } from '../input/input.ts';
 import { load, store } from '../save/save.ts';
 import {
   advance, backToMenu, chooseNight, isRunning, openKitchen, openMenu, pause, rearrange, resetKitchen, startPlaying, toggleMute, togglePause,
-  tune, type HandMove, type Session,
+  tune, type Session,
 } from '../session/index.ts';
 import { createUi } from '../ui/ui.tsx';
 import { createView, type View } from '../view/view.ts';
@@ -57,18 +56,16 @@ function refresh(): void {
   renderUi({ screen: 'game', session, fps });
 }
 
-/** Moves the player's hand over the kitchen floor. */
-function moveHand(move: HandMove): void {
-  if (session.phase !== 'kitchen') return;
-  const { layout } = session.next;
-  act((now) => rearrange(now, move));
-  if (session.next.layout !== layout) audio.play([{ type: 'placed', at: tileCentre(session.hand.at) }]);
+/** Escape: pauses a shift. In the kitchen it brings back what the chef carries, or leaves when he carries nothing. */
+function escape(): void {
+  if (session.phase !== 'kitchen') return act(togglePause);
+  act((now) => (now.hand.held ? rearrange(now, { do: 'cancel' }) : backToMenu(now, Date.now())));
 }
 
 function run(view: View, surface: HTMLCanvasElement): void {
-  const input = createInput(surface, () => act(togglePause));
+  const input = createInput(surface, { pause: escape, isOn: () => session.phase === 'playing' });
   useSkill = input.use;
-  createHandInput(surface, { aim: view.aim, move: moveHand });
+  createHandInput(surface, { aim: view.aim, move: (move) => session.phase === 'kitchen' && act((now) => rearrange(now, move)) });
   const clock = createClock();
   const meter = createMeter();
   let last = performance.now();

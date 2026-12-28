@@ -37,9 +37,15 @@ const at = (x, z, look = [0, 1], v = [0, 0]) =>
   ({ ...start.chef, at: { x, z }, facing: { x: look[0], z: look[1] }, velocity: { x: v[0], z: v[1] } });
 const slices = (poisonous) => ({ stage: 'sliced', poisonous });
 
+/** The chef with one thing of the kitchen in his arms. */
+const carrying = (id, { chef, hand }) => ({
+  chef, layout: start.layout.filter((placed) => placed.id !== id), hand: { ...hand, held: start.layout.find((placed) => placed.id === id) },
+});
+
 const SCENES = {
-  build: { hand: { at: { col: 6, row: 5 }, held: 'turbo-0', problem: null } },
-  blocked: { hand: { at: { col: 6, row: 0 }, held: 'board-0', problem: 'counter' } },
+  build: carrying('turbo-0', { chef: at(0, 1, [0, 1]), hand: { at: { col: 6, row: 5 }, problem: null } }),
+  aside: carrying('stove-0', { chef: at(0.4, -0.6, [1, 0], [3, 0]), hand: { at: { col: 8, row: 1 }, problem: null } }),
+  blocked: carrying('board-0', { chef: at(0.35, -0.7, [0, -1]), hand: { at: { col: 7, row: 0 }, problem: 'counter' } }),
   empty: { chef: at(0, 1) },
   foods: {
     chef: at(-3.4, 1.4),

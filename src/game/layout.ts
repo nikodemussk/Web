@@ -11,7 +11,7 @@ export type Problem = 'outside' | 'counter' | 'blocked';
 export const sameTile = (a: Tile, b: Tile): boolean => a.col === b.col && a.row === b.row;
 const around = ({ col, row }: Tile): readonly Tile[] =>
   [{ col: col - 1, row }, { col: col + 1, row }, { col, row: row - 1 }, { col, row: row + 1 }];
-const isOnFloor = ({ col, row }: Tile): boolean => col >= 0 && col < GRID.cols && row >= 0 && row < GRID.rows;
+export const isOnFloor = ({ col, row }: Tile): boolean => col >= 0 && col < GRID.cols && row >= 0 && row < GRID.rows;
 const TILES: readonly Tile[] = Array.from({ length: GRID.cols * GRID.rows }, (_, i) =>
   ({ col: i % GRID.cols, row: Math.floor(i / GRID.cols) }));
 const keyOf = ({ col, row }: Tile): number => row * GRID.cols + col;
@@ -29,6 +29,8 @@ function isOpen(layout: Layout): boolean {
   }
   return seen.size === free.length && layout.every((placed) => around(placed).some((next) => seen.has(keyOf(next))));
 }
+
+export const without = (layout: Layout, id: string): Layout => layout.filter((placed) => placed.id !== id);
 
 const isAllowed = (tile: Tile): boolean => isOnFloor(tile) && tile.row >= GRID.firstFreeRow;
 

@@ -32,7 +32,7 @@ Pure means no three.js, React, browser, clock or `Math.random`.
 | | `advance(session, input): { session, events }`, `isRunning(session)` |
 | `view` | `createView(canvas, onProgress): Promise<{ draw({ prev, next, alpha, events, frameMs, hand }), aim(pixel) }>` |
 | `audio` | `createAudio(): { unlock, play(events), setMuted, follow(state) }` |
-| `input` | `createInput(surface, pause): { sample(): Input, use(skill) }`, `createHandInput(surface, { aim, move })` |
+| `input` | `createInput(surface, pause): { sample(): Input, use(skill) }`, `createHandInput(surface, { aim, move })` (pointing at furniture) |
 | `ui` | `createUi(host, actions): (model) => void` |
 | `save` | `load(open): Save`, `store(open, save)`, `parseSave(unknown): Save` |
 | `bot` | `BOTS: { idle, cook }`, each `(state) => Input` |
@@ -75,6 +75,9 @@ On Normal the steady cook now stands still 4% to 14% of the time, depending on t
 
 ## The kitchen and the nights
 - The floor has 13 by 7 tiles. Everything stands on one tile. The row along the counter stays free.
+- The chef moves the furniture himself. What he carries leaves the layout until he puts it down, so it cannot be in two places.
+- Keys steer him as in a shift. A click or tap becomes an errand: he walks there and uses his hands. Both end in the same two functions, `lift` and `putDown` in `session/build.ts`.
+- If the night opens while he carries something, it goes back to where it came from.
 - A move is refused when the chef could no longer reach every free tile and every station. A test makes 300 random moves and walks to every station.
 - `planOf(state)` turns a layout into walls, stations and walking routes, once per layout.
 - `kitchen.glb` holds the empty room and one unit per kind of equipment. The view copies the units to their tiles.
@@ -120,7 +123,7 @@ The scorecard was written and locked before either ran. No judge from another AI
 - `src` has about 5100 lines of TypeScript. The aim was 900, set before the realistic 3D view existed.
 - Check A8 fails: 33% of the code is pure, the limit is 50%. The realistic 3D view added code that has to draw. The rules did not change.
 - There are 5 runtime packages. The aim was 3. The two extra ones only hold the fonts.
-- Sound, touch and menus have no automatic tests. In a real browser, a script moved a stove by dragging and played a night with key presses.
+- Sound, touch and menus have no automatic tests. In a real browser, a script made the chef carry a stove by keys, mouse and touch, and played a night with key presses.
 - Speed on a real graphics card or phone is not measured. A busy kitchen with everything unlocked has about 550,000 triangles and 199 draw calls.
 - The models in `public/models` are made by `node tools/bake/bake.mjs`. Change the code there, not the files.
 - A dish made of several ingredients needs a new shape for `Food`.
