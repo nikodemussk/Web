@@ -79,7 +79,7 @@ describe('throwing', () => {
 });
 
 describe('hordes', () => {
-  it.each([[1, 6], [2, 9], [0, 0]])('of size %i bring %i zombies a shift, each with 6 seconds of warning', (horde, zombies) => {
+  it.each([[1, 4], [2, 7], [0, 0]])('of size %i bring %i zombies a shift, each with 6 seconds of warning', (horde, zombies) => {
     const start = scene((s) => (s.score.lives = 99), { horde, shift: 90 });
     const { types } = run(start, 89);
     expect(types.filter((t) => t === 'burstIn')).toHaveLength(zombies);

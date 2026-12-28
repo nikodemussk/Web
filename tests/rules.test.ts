@@ -157,9 +157,18 @@ describe('patience and zombies', () => {
     const { state, events } = run(start, 1);
     expect(events).toContainEqual(expect.objectContaining({ type: 'bitten', victim: 'human' }));
     expect(state.customers.map((c) => c.phase.is)).toEqual(['loose', 'turning']);
-    const later = run(state, 8);
+    const later = run(state, 11);
     expect(later.events.map((e) => e.type)).toEqual(['turned', 'bitten']);
     expect(later.state.score).toMatchObject({ lives: 3, turned: 1, bites: 2, reputation: 5 });
+  });
+
+  it('a zombie chews for 3.5 s after it bit a guest, so the next one can still be saved', () => {
+    const start = scene((s) => {
+      s.chef.at = { x: 3.5, z: 2 };
+      s.customers = [guest('zombie', 0, 0.001), guest('human', 1), guest('human', 2)];
+    });
+    const bitten = (seconds: number) => run(start, seconds).types.filter((type) => type === 'bitten').length;
+    expect([bitten(3.5), bitten(5.5)]).toEqual([1, 2]);
   });
 
   const loose = (s: Parameters<NonNullable<Parameters<typeof scene>[0]>>[0]) => {

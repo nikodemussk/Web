@@ -5,12 +5,12 @@ import { nightOf } from './night.ts';
 import { pick } from './random.ts';
 import type { Emit, Shift } from './types.ts';
 
-/** Loose zombies burst through the door at fixed moments of the shift. Each horde is one bigger than the last. */
+/** Loose zombies burst through the door at the moments the night sets. */
 export function updateHorde(shift: Shift, emit: Emit): void {
   const { horde, settings } = shift;
-  const start = nightOf(shift.night).hordes[horde.wave];
-  if (settings.horde > 0 && start !== undefined && shift.tick * STEP >= start * settings.shift) {
-    horde.waiting = settings.horde + horde.wave + nightOf(shift.night).extra;
+  const [at = Infinity, zombies = 0] = nightOf(shift.night).hordes[horde.wave] ?? [];
+  if (settings.horde > 0 && shift.tick * STEP >= at * settings.shift) {
+    horde.waiting = zombies + settings.horde - 1;
     horde.wave++;
     horde.next = RULES.horde.warning;
     emit({ type: 'hordeNear', at: DOOR });

@@ -1,8 +1,8 @@
-import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { STEP } from '../data/rules.ts';
-import { tileAt, type Point, type Tile } from '../data/kitchen.ts';
+import type { Point, Tile } from '../data/kitchen.ts';
 import { intentOf, planOf, type GameEvent, type GameState, type Intent, type Problem } from '../game/index.ts';
 import { createImpacts } from './impact.ts';
+import { createAim, type Aim } from './aim.ts';
 import { createAir } from './air.ts';
 import { badgesOf } from './badges.ts';
 import { createBlueprint } from './blueprint.ts';
@@ -31,12 +31,10 @@ interface Frame {
 }
 /** What the hand carries, and over which tile. */
 interface Carrying { readonly at: Tile; readonly held: string | null; readonly problem: Problem | null }
-interface Pixel { readonly x: number; readonly y: number }
 
 export interface View {
   readonly draw: (frame: Frame) => void;
-  /** The tiles under a spot of the window: at table height, and on the floor. */
-  readonly aim: (pixel: Pixel) => { readonly top: Tile; readonly floor: Tile };
+  readonly aim: Aim;
 }
 
 const LONGEST_STEP = 0.1;
@@ -48,11 +46,13 @@ const CHEST = 1.3;
 /** Turns game time into the time that passed since the last frame. Tells when another shift has begun. */
 function createTime(): (frame: Frame) => Moment & { readonly isNewShift: boolean } {
   let last = 0;
-  return ({ prev, alpha }) => {
+  return ({ prev, alpha, hand, frameMs }) => {
     const time = (prev.tick + alpha) * STEP;
     const passed = time - last;
     last = time;
-    return { time, seconds: Math.min(LONGEST_STEP, Math.max(0, passed)), isNewShift: passed < -STEP };
+    /* No time passes while the player moves furniture, but the picture must still follow the hand. */
+    const seconds = hand ? frameMs / 1000 : passed;
+    return { time, seconds: Math.min(LONGEST_STEP, Math.max(0, seconds)), isNewShift: passed < -STEP };
   };
 }
 
@@ -113,9 +113,7 @@ function build(canvas: HTMLCanvasElement, models: Models): View {
   };
   const draw = (frame: Frame): void => {
     const { prev, next, alpha, frameMs, hand } = frame;
-    const { isNewShift, ...played } = timeOf(frame);
-    /* No time passes while the player moves furniture, but the picture must still follow the hand. */
-    const now: Moment = hand ? { time: played.time, seconds: Math.min(LONGEST_STEP, frameMs / 1000) } : played;
+    const { isNewShift, ...now } = timeOf(frame);
     if (isNewShift) [people, foods, impacts].forEach((crowd) => crowd.clear());
     stage.kick(impacts.add(frame.events, now.time));
     impacts.show(now.time, signScale(stage));
@@ -129,14 +127,7 @@ function build(canvas: HTMLCanvasElement, models: Models): View {
     signal(frame, now);
     stage.render(frameMs, { at: between(prev.chef.at, next.chef.at, alpha), isOverview: hand !== null }, now);
   };
-  const ray = new Raycaster();
-  const hits = ({ x, y }: Pixel, height: number): Tile => {
-    const { left, top, width, height: tall } = canvas.getBoundingClientRect();
-    ray.setFromCamera(new Vector2(((x - left) / width) * 2 - 1, 1 - ((y - top) / tall) * 2), stage.camera);
-    const at = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -height), new Vector3());
-    return tileAt(at ?? { x: Infinity, z: Infinity });
-  };
-  return { draw, aim: (pixel) => ({ top: hits(pixel, TABLE_HEIGHT), floor: hits(pixel, 0) }) };
+  return { draw, aim: createAim(canvas, stage.camera, TABLE_HEIGHT) };
 }
 
 /** Loads the models and answers with the drawing of the game. `onProgress` hears 0 to 1. */

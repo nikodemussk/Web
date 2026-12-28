@@ -145,7 +145,7 @@ function hunt(shift: Shift, zombie: Zombie, emit: Emit): void {
   const prey = nearest<Human | Chef>(zombie.at, [shift.chef, ...seated]) ?? shift.chef;
   zombie.at = planOf(shift).walk(zombie.at, prey.at, pace);
   if (distance(zombie.at, prey.at) > RULES.biteRange) return;
-  if ('kind' in prey) biteHuman(prey, emit);
+  if ('kind' in prey) biteHuman(prey, zombie, emit);
   else biteChef(prey, zombie, emit);
 }
 
@@ -155,9 +155,10 @@ function baitFor({ foods }: Shift, { at }: Zombie): { at: Point; food: Food } | 
   return closest && distance(at, closest.at) < RULES.sniffRange ? closest : undefined;
 }
 
-/** The human turns and the zombie hunts on. */
-function biteHuman(human: Human, emit: Emit): void {
+/** The human turns. The zombie chews, then hunts on. */
+function biteHuman(human: Human, zombie: Zombie, emit: Emit): void {
   startTurning(human);
+  zombie.phase = { is: 'loose', dazed: RULES.chew };
   emit({ type: 'bitten', at: human.at, victim: 'human' });
 }
 

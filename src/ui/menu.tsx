@@ -3,7 +3,7 @@ import type { Result } from '../game/index.ts';
 import { NIGHTS } from '../data/nights.ts';
 import { followingNight, wonNights, type Session } from '../session/index.ts';
 import type { UiActions } from './model.ts';
-import { News, Nights, Stars } from './nights.tsx';
+import { Goals, News, Nights, Stars } from './nights.tsx';
 
 const RESULT_TITLE: Readonly<Record<Result, string>> = {
   survived: 'You survived the night shift',
@@ -60,10 +60,12 @@ function HowToPlay({ isNew }: { isNew: boolean }) {
   );
 }
 
-function Results({ session: { next: { score }, outcome } }: { session: Session }) {
+function Results({ session }: { session: Session }) {
+  const { next: { score }, outcome } = session;
   return (
     <>
       <p className="verdict"><Stars count={outcome?.stars ?? 0} /></p>
+      <Goals session={session} />
       <dl>
         <div><dt>{outcome?.isBest ? 'Coins, a new best' : 'Coins'}</dt><dd>{score.coins}</dd></div>
         <div><dt>Fed</dt><dd>{score.fed}</dd></div>

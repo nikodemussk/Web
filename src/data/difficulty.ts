@@ -36,7 +36,7 @@ export const PRESETS: Readonly<Record<PresetName, Settings>> = {
   },
   Nightmare: {
     shift: 210, spawn: 3.5, zombie: 65, patience: 36, zpatience: 28, cook: 6, burn: 2.5,
-    rot: 24, poison: 40, rotten: 25, zspeed: 2.4, horde: 2, wobble: 60, lives: 3,
+    rot: 24, poison: 40, rotten: 25, zspeed: 2.2, horde: 2, wobble: 60, lives: 3,
   },
 };
 export const PRESET_NAMES = idsOf(PRESETS);

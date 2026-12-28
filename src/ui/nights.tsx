@@ -13,7 +13,7 @@ export function Stars({ count }: { count: number }) {
   );
 }
 
-function Goals({ session: { night, save } }: { session: Session }) {
+export function Goals({ session: { night, save } }: { session: Session }) {
   const [one, two, three] = goalsOf(night, save.settings);
   return <small>★ {one} · ★★ {two} · ★★★ {three} coins</small>;
 }

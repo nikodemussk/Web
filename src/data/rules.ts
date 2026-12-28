@@ -18,6 +18,8 @@ export const RULES = {
   eatRange: 0.4,
   /** Seconds a loose zombie stands still after food it does not like hits it. */
   dazed: 2.2,
+  /** Seconds a zombie stands and chews after it bit a guest. Without it one zombie empties the whole counter. */
+  chew: 3.5,
   /**
    * Food flies at `speed` and finds a target up to `range` away, if the chef faces it: `aim` is the cosine of the angle.
    * Without a target it lands `toss` metres ahead.

@@ -87,7 +87,7 @@ export function Hud({ session, actions }: { session: Session; actions: UiActions
         <Coins session={session} />
         <b className={seconds < HURRY_SECONDS ? 'time hurry' : 'time'}>{clock(seconds)}</b>
         <Row name="lives" symbol="♥" count={state.score.lives} of={state.settings.lives} />
-        <Row name="reputation" symbol="●" count={state.score.reputation} of={RULES.reputation} />
+        <span className="reputation"><small>Reputation</small> <Row name="reputation" symbol="●" count={state.score.reputation} of={RULES.reputation} /></span>
         <Streak streak={state.score.streak} />
         <button type="button" onClick={actions.togglePause}>Pause</button>
       </header>

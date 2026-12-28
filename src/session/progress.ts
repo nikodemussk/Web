@@ -24,7 +24,7 @@ export function withRecord(records: readonly NightRecord[], night: number, { sta
   return Array.from({ length: Math.max(records.length, night + 1) }, (_, i) => (i === night ? better : (records[i] ?? { stars: 0, coins: 0 })));
 }
 
-export interface News { readonly label: string; readonly text: string; readonly kind: 'item' | 'skill' }
+interface News { readonly label: string; readonly text: string; readonly kind: 'item' | 'skill' }
 /** What the player gets after exactly this many won nights. */
 export function newsAfter(won: number): readonly News[] {
   const items = INVENTORY.filter(({ after }) => after === won).map(({ item }): News => {
