@@ -1,11 +1,11 @@
 import { INGREDIENTS } from '../data/ingredients.ts';
 import { RULES } from '../data/rules.ts';
-import { intentOf, qualityOf, secondsLeft, type GameState, type Intent } from '../game/index.ts';
+import { intentOf, multiplierOf, qualityOf, secondsLeft, type GameState, type Intent } from '../game/index.ts';
 import type { Session } from '../session/index.ts';
 import type { UiActions } from './model.ts';
 
 const INTENT_LABEL: Readonly<Record<Intent['do'], string>> = {
-  grab: 'Grab', take: 'Pick up', chop: 'Chop', put: 'Put down', serve: 'Serve', bin: 'Bin it', drop: 'Drop',
+  grab: 'Grab', take: 'Pick up', chop: 'Chop', put: 'Put down', serve: 'Serve', bin: 'Bin it', throw: 'Throw',
 };
 const HURRY_SECONDS = 20;
 
@@ -35,6 +35,17 @@ function Hands({ state }: { state: GameState }) {
   );
 }
 
+function Streak({ streak }: { streak: number }) {
+  if (streak < 2) return null;
+  return <b key={streak} className="streak">×{multiplierOf(streak)} <small>{streak} in a row</small></b>;
+}
+
+function Message({ state, text }: { state: GameState; text: string | undefined }) {
+  const { waiting, next } = state.horde;
+  if (waiting > 0 && next > 1) return <p className="notice horde" role="status">Zombies at the door in {Math.ceil(next)}</p>;
+  return <p className="notice" role="status">{text}</p>;
+}
+
 export function Hud({ session, actions }: { session: Session; actions: UiActions }) {
   const { next: state, notice, save: { settings } } = session;
   const seconds = secondsLeft(state);
@@ -45,9 +56,10 @@ export function Hud({ session, actions }: { session: Session; actions: UiActions
         <b className={seconds < HURRY_SECONDS ? 'time hurry' : 'time'}>{clock(seconds)}</b>
         <Row name="lives" symbol="♥" count={state.score.lives} of={settings.lives} />
         <Row name="stars" symbol="★" count={state.score.reputation} of={RULES.reputation} />
+        <Streak streak={state.score.streak} />
         <button type="button" onClick={actions.togglePause}>Pause</button>
       </header>
-      <p className="notice" role="status">{notice?.text}</p>
+      <Message state={state} text={notice?.text} />
       <Hands state={state} />
     </>
   );

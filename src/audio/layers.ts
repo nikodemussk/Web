@@ -20,24 +20,27 @@ function glide(param: AudioParam, points: readonly number[], [start, seconds]: r
   });
 }
 
-function voiceNodes(ctx: AudioContext, { hz, vowels, seconds }: Extract<Layer, { source: 'voice' }>): Playable {
+function voiceNodes({ hz, vowels, seconds }: Extract<Layer, { source: 'voice' }>, { target: { context: ctx }, at }: Spot): Playable {
   const pitch = hz * (0.92 + Math.random() * 0.16);
   const throat = new OscillatorNode(ctx, { type: 'sawtooth', frequency: pitch });
-  glide(throat.frequency, [pitch * 1.15, pitch * 1.35, pitch * 0.8], [ctx.currentTime, seconds]);
+  glide(throat.frequency, [pitch * 1.15, pitch * 1.35, pitch * 0.8], [at, seconds]);
   const wobble = new OscillatorNode(ctx, { frequency: VIBRATO.hz });
   wobble.connect(new GainNode(ctx, { gain: VIBRATO.depth })).connect(throat.frequency);
   const mouth = new BiquadFilterNode(ctx, { type: 'bandpass', Q: 2.2 });
-  glide(mouth.frequency, vowels, [ctx.currentTime, seconds]);
+  glide(mouth.frequency, vowels, [at, seconds]);
   return { sources: [throat, wobble], out: throat.connect(mouth) };
 }
 
+/** Where a sound goes and when it starts, in seconds of the audio clock. */
+export interface Spot { readonly target: AudioNode; readonly noise: AudioBuffer; readonly at: number }
 interface Playable { readonly sources: readonly AudioScheduledSourceNode[]; readonly out: AudioNode }
 
-function nodesFor(ctx: AudioContext, layer: Layer, noise: AudioBuffer): Playable {
+function nodesFor(layer: Layer, spot: Spot): Playable {
+  const { noise, at, target: { context: ctx } } = spot;
   switch (layer.source) {
     case 'tone': {
       const tone = new OscillatorNode(ctx, { type: layer.wave });
-      glide(tone.frequency, [layer.from, layer.to], [ctx.currentTime, layer.seconds]);
+      glide(tone.frequency, [layer.from, layer.to], [at, layer.seconds]);
       return { sources: [tone], out: tone };
     }
     case 'noise': {
@@ -45,17 +48,16 @@ function nodesFor(ctx: AudioContext, layer: Layer, noise: AudioBuffer): Playable
       return { sources: [hiss], out: hiss.connect(new BiquadFilterNode(ctx, { type: layer.filter, frequency: layer.hz })) };
     }
     case 'voice':
-      return voiceNodes(ctx, layer);
+      return voiceNodes(layer, spot);
   }
 }
 
-/** Plays one layer now, fading in fast and out slowly, into `target`. */
-export function playLayer(layer: Layer, noise: AudioBuffer, target: AudioNode): void {
-  const { context: ctx } = target;
-  if (!(ctx instanceof AudioContext)) return;
-  const [now, end] = [ctx.currentTime, ctx.currentTime + layer.seconds];
-  const { sources, out } = nodesFor(ctx, layer, noise);
-  const fade = new GainNode(ctx, { gain: SILENT });
+/** Plays one layer, fading in fast and out slowly. */
+export function playLayer(layer: Layer, spot: Spot): void {
+  const { target, at: now } = spot;
+  const end = now + layer.seconds;
+  const { sources, out } = nodesFor(layer, spot);
+  const fade = new GainNode(target.context, { gain: SILENT });
   fade.gain.setValueAtTime(SILENT, now);
   fade.gain.exponentialRampToValueAtTime(layer.volume, now + ATTACK_SECONDS);
   fade.gain.exponentialRampToValueAtTime(SILENT, end);

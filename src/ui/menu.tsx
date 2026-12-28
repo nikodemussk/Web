@@ -48,6 +48,8 @@ function HowToPlay() {
       <ul>
         <li><b>Humans</b> want what they ordered, cooked right. Bad food turns them into zombies.</li>
         <li><b>Zombies</b> want it burnt, rotten or poisonous. Make them wait and they bite.</li>
+        <li><b>Throw it.</b> Steak onto the stove, dinner across the room, rubbish at a zombie. Just face the target.</li>
+        <li><b>Hordes</b> burst in three times a night. Save rotten food for them.</li>
       </ul>
       <p className="keys keyboard"><kbd>WASD</kbd> or arrows to steer, <kbd>Space</kbd> to use your hands, <kbd>Esc</kbd> to pause.</p>
       <p className="keys touch">Drag on the left to steer. Tap on the right to use your hands.</p>
@@ -60,6 +62,7 @@ function Results({ score, newBest }: { score: GameState['score']; newBest: boole
     <dl>
       <div><dt>{newBest ? 'Coins, a new best' : 'Coins'}</dt><dd>{score.coins}</dd></div>
       <div><dt>Fed</dt><dd>{score.fed}</dd></div>
+      <div><dt>Best streak</dt><dd>{score.bestStreak}</dd></div>
       <div><dt>Turned</dt><dd>{score.turned}</dd></div>
       <div><dt>Bites</dt><dd>{score.bites}</dd></div>
     </dl>
@@ -68,22 +71,30 @@ function Results({ score, newBest }: { score: GameState['score']; newBest: boole
 
 const HEADING = { menu: 'Rotten Diner', paused: 'Paused' } as const;
 
-export function Menu({ session, actions }: { session: Session; actions: UiActions }) {
-  const { phase, next: state, newBest, save: { settings, best, muted } } = session;
+function Buttons({ session: { phase, save }, actions }: { session: Session; actions: UiActions }) {
+  const isPaused = phase === 'paused';
+  return (
+    <div className="go">
+      {isPaused && <button type="button" className="primary" onClick={actions.togglePause}>Resume</button>}
+      <button type="button" className={isPaused ? '' : 'primary'} onClick={actions.start}>
+        {phase === 'menu' ? 'Open the diner' : 'Start a new shift'}
+      </button>
+      <button type="button" onClick={actions.toggleMute}>Turn sound {save.muted ? 'on' : 'off'}</button>
+    </div>
+  );
+}
+
+export function Menu({ session, fps, actions }: { session: Session; fps: number; actions: UiActions }) {
+  const { phase, next: state, newBest, save: { settings, best } } = session;
   if (phase === 'playing') return null;
   return (
     <main className="menu">
       <h1>{phase === 'over' ? RESULT_TITLE[state.result ?? 'survived'] : HEADING[phase]}</h1>
       {phase === 'over' ? <Results score={state.score} newBest={newBest} /> : <HowToPlay />}
-      <div className="go">
-        {phase === 'paused' && <button type="button" className="primary" onClick={actions.togglePause}>Resume</button>}
-        <button type="button" className={phase === 'paused' ? '' : 'primary'} onClick={actions.start}>
-          {phase === 'menu' ? 'Open the diner' : 'Start a new shift'}
-        </button>
-        <button type="button" onClick={actions.toggleMute}>Turn sound {muted ? 'on' : 'off'}</button>
-      </div>
+      <Buttons session={session} actions={actions} />
       <Difficulty settings={settings} tune={actions.tune} />
       {best > 0 && <p className="best">Best shift {best} coins</p>}
+      {phase === 'paused' && <p className="best">Running at {fps} pictures a second</p>}
     </main>
   );
 }

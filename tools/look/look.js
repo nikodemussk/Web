@@ -76,9 +76,12 @@ let state = start;
 
 /** 16 ms keeps the quality where it is, 40 lowers it a step every 90 frames, 8 raises it. */
 let frameMs = 16;
+/** Shown with the next picture. */
+let events = [];
 function draw(prev, next) {
   drawn.calls = drawn.triangles = 0;
-  view.draw({ prev, next, alpha: 1, frameMs });
+  view.draw({ prev, next, alpha: 1, events, frameMs });
+  events = [];
 }
 /** Lets the poses settle at a tiny size, then draws once at full size. */
 async function settle(moments, frames) {
@@ -124,7 +127,9 @@ const api = {
     state = startShift(seed, PRESETS[preset]);
     const next = () => {
       const before = state;
-      state = step(state, BOTS[bot](state)).state;
+      const played = step(state, BOTS[bot](state));
+      state = played.state;
+      events.push(...played.events);
       return [before, state];
     };
     while (state.tick < (seconds - 2) * 60) next();

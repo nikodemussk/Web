@@ -12,7 +12,10 @@ export interface Input { readonly x: number; readonly z: number; readonly action
 type Place =
   | { readonly in: 'hand' }
   | { readonly in: 'station'; readonly id: string }
-  | { readonly in: 'floor'; readonly at: Point };
+  | { readonly in: 'floor'; readonly at: Point }
+  | Flight;
+/** Thrown food. `flown` is in metres. */
+export interface Flight { readonly in: 'air'; readonly from: Point; readonly to: Point; readonly flown: number }
 
 /** Heat runs 0..1 while cooking and 1..2 while burning. Poison does not exist until the last chop reveals it. */
 export type Prep =
@@ -44,7 +47,8 @@ type Arriving = { is: 'arriving'; seat: number };
 /** Patience runs from 1 to 0. */
 type Seated = { is: 'seated'; seat: number; patience: number };
 export type Turning = { is: 'turning'; seat: number; left: number };
-type Loose = { is: 'loose' };
+/** Seconds left in which a hit keeps it from moving. */
+type Loose = { is: 'loose'; dazed: number };
 type Leaving = { is: 'leaving'; because: 'ate' | 'hungry' | 'bit' };
 
 type Person = { readonly id: number; readonly wants: IngredientId; at: Point };
@@ -52,7 +56,10 @@ export type Human = Person & { readonly kind: 'human'; phase: Arriving | Seated 
 export type Zombie = Person & { readonly kind: 'zombie'; phase: Arriving | Seated | Loose | Leaving };
 export type Customer = Human | Zombie;
 
-export type Score = Record<'coins' | 'reputation' | 'lives' | 'fed' | 'turned' | 'bites', number>;
+export type Score = Record<'coins' | 'reputation' | 'lives' | 'fed' | 'turned' | 'bites' | 'streak' | 'bestStreak', number>;
+
+/** `wave` hordes have come. `waiting` zombies are still outside, the next one for `next` seconds. */
+interface Horde { wave: number; waiting: number; next: number }
 
 /** The whole shift as plain data. Only the rules in this folder see the writable form. */
 export interface Shift {
@@ -62,6 +69,7 @@ export interface Shift {
   nextId: number;
   /** Seconds until the next customer. */
   spawnIn: number;
+  horde: Horde;
   chef: Chef;
   foods: Food[];
   customers: Customer[];
@@ -74,10 +82,10 @@ type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonl
 export type GameState = DeepReadonly<Shift>;
 
 export type GameEvent = { readonly at: Point } & (
-  | { readonly type: 'grabbed' | 'placed' | 'dropped' | 'binned' | 'chopped' }
+  | { readonly type: 'grabbed' | 'placed' | 'thrown' | 'landed' | 'binned' | 'chopped' }
   | { readonly type: 'prepared' | 'spoiled'; readonly quality: Quality }
-  | { readonly type: 'arrived' | 'sickened' | 'calmed' | 'turned' | 'stormedOut' | 'brokeLoose' }
-  | { readonly type: 'fed'; readonly coins: number }
+  | { readonly type: 'arrived' | 'sickened' | 'turned' | 'stormedOut' | 'brokeLoose' | 'staggered' | 'hordeNear' | 'burstIn' }
+  | { readonly type: 'fed' | 'calmed'; readonly coins: number; readonly streak: number; readonly thrown: boolean }
   | { readonly type: 'refused'; readonly reason: 'raw' | 'wrong dish' | 'too fresh' }
   | { readonly type: 'bitten'; readonly victim: 'chef' | 'human' }
   | { readonly type: 'ended'; readonly result: Result }
@@ -87,7 +95,8 @@ export type Emit = (event: GameEvent) => void;
 /** What the action button would do right now, and where. */
 export type Intent = { readonly at: Point } & (
   | { readonly do: 'grab'; readonly ingredient: IngredientId }
-  | { readonly do: 'take' | 'put' | 'drop'; readonly food: number; readonly to: Place }
+  | { readonly do: 'take' | 'put'; readonly food: number; readonly to: Place }
+  | { readonly do: 'throw'; readonly food: number; readonly customer: number | null }
   | { readonly do: 'chop'; readonly food: number }
   | { readonly do: 'bin'; readonly food: number }
   | { readonly do: 'serve'; readonly food: number; readonly customer: number }

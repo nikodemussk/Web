@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STATIONS } from '../data/kitchen.ts';
+import { DOOR, STATIONS } from '../data/kitchen.ts';
 
 type Panel = readonly [color: number, power: number, at: readonly [number, number, number], size: readonly [number, number, number]];
 /** What shines back from steel and copper: warm lamps, the stove, and a cool window. */
@@ -27,9 +27,12 @@ function reflections(renderer: THREE.WebGLRenderer): THREE.Texture {
   return texture;
 }
 
+const KEY_POWER = 2.3;
+const DIMMED = 1.5;
+
 /** One light with shadows covers the whole room. */
 function createKeyLight(): THREE.DirectionalLight {
-  const key = new THREE.DirectionalLight(0xfff6ea, 2.3);
+  const key = new THREE.DirectionalLight(0xfff6ea, KEY_POWER);
   key.position.set(-2.6, 7, 3.4);
   key.target.position.set(0, 0, -0.1);
   key.castShadow = true;
@@ -43,6 +46,8 @@ export interface Lights {
   readonly setShadowSize: (size: number) => void;
   /** Fire flickers while something cooks. */
   readonly flicker: (time: number, burning: boolean) => void;
+  /** A red light turns while zombies attack. */
+  readonly alarm: (time: number, on: boolean) => void;
 }
 
 export function createLights(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Lights {
@@ -55,13 +60,19 @@ export function createLights(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
   fire.position.set(stoves.reduce((sum, s) => sum + s.at.x, 0) / stoves.length, 1.35, (stoves[0]?.at.z ?? 0) + 0.1);
   const lamps = new THREE.PointLight(0xffc48c, 2.6, 4.2, 1.3);
   lamps.position.set(0.5, 1.75, -1.2);
-  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x24201e, 1), key, key.target, fire, lamps);
+  const siren = new THREE.PointLight(0xff1a08, 0, 9, 1);
+  siren.position.set(DOOR.x - 0.6, 2.4, DOOR.z + 1.2);
+  scene.add(siren, new THREE.HemisphereLight(0xdce8ff, 0x24201e, 1), key, key.target, fire, lamps);
   return {
     setShadowSize(size) {
       if (key.shadow.mapSize.x === size) return;
       key.shadow.mapSize.set(size, size);
       key.shadow.map?.dispose();
       key.shadow.map = null;
+    },
+    alarm(time, on) {
+      siren.intensity = on ? 7 + 6 * Math.sin(time * 7) : 0;
+      key.intensity = on ? DIMMED : KEY_POWER;
     },
     flicker(time, burning) {
       const wave = 0.8 + 0.13 * Math.sin(time * 23) + 0.07 * Math.sin(time * 41 + 1);

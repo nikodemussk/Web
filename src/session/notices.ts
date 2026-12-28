@@ -21,6 +21,14 @@ const SPOILED: Readonly<Record<Quality, string | null>> = {
   rotten: 'Something went rotten. Feed it to a zombie.',
 };
 
+const FIXED: Readonly<Partial<Record<GameEvent['type'], string>>> = {
+  sickened: 'You poisoned a human. They are turning.',
+  stormedOut: 'A human got tired of waiting and left.',
+  brokeLoose: 'A zombie broke loose. Throw bad food at it. Anything else only stuns it.',
+  hordeNear: 'Something scratches at the door. Get rotten food ready.',
+  burstIn: 'They are in. Throw everything you have.',
+};
+
 /** A line that helps the player understand what just happened, or null when the picture says enough. */
 export function noticeFor(event: GameEvent): string | null {
   switch (event.type) {
@@ -28,10 +36,6 @@ export function noticeFor(event: GameEvent): string | null {
     case 'bitten': return BITTEN[event.victim];
     case 'spoiled': return SPOILED[event.quality];
     case 'prepared': return event.quality === 'poisonous' ? 'Poisonous mushroom. Zombies only.' : null;
-    case 'sickened': return 'You poisoned a human. They are turning.';
-    case 'stormedOut': return 'A human got tired of waiting and left.';
-    case 'brokeLoose': return 'A zombie broke loose. Hand it bad food, or drop some on the floor.';
-    case 'calmed': return 'The zombie is happy again.';
-    default: return null;
+    default: return FIXED[event.type] ?? null;
   }
 }

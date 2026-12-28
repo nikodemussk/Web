@@ -18,6 +18,10 @@ interface Goal {
 const NEAR = 0.12;
 const SLOWDOWN = 0.3;
 const SAME_SPOT = 0.01;
+/** A loose zombie this near gets whatever is in hand. */
+const TOO_CLOSE = 2;
+/** Dishes the bot keeps ready to burn for the next horde. */
+const AMMUNITION = 3;
 const HEATS_OR_CUTS: ReadonlySet<string | undefined> = new Set(['stove', 'board']);
 const IDLE: Input = { x: 0, z: 0, action: false };
 
@@ -35,28 +39,35 @@ const freeTool = (state: GameState, food: Food) =>
     ? STATIONS.find((s) => (s.kind === 'stove' || s.kind === 'board') && accepts(state, s, food))
     : undefined;
 
+/** The loose zombie nearest to the chef. */
+const threatTo = ({ customers, chef }: GameState): Customer | undefined =>
+  customers.filter((c) => c.phase.is === 'loose').sort((a, b) => distance(a.at, chef.at) - distance(b.at, chef.at))[0];
+
 function withFood(state: GameState, held: Food): Goal | null {
+  const threat = threatTo(state);
+  if (threat && (isBad(held) || distance(threat.at, state.chef.at) < TOO_CLOSE)) return { do: 'throw', at: threat.at };
   const [guest] = state.customers
     .filter((c) => servingPoint(c) && wouldTake(held)(c))
     .sort((a, b) => urgency(a) - urgency(b));
   const pass = guest && servingPoint(guest);
   if (pass) return { do: 'serve', at: pass };
   const free = STATIONS.filter((s) => accepts(state, s, held));
-  const spot = isBad(held) ? undefined : (freeTool(state, held) ?? free.find((s) => s.kind === 'counter'));
+  const spot = (isBad(held) ? undefined : freeTool(state, held)) ?? free.find((s) => s.kind === 'counter');
   if (spot) return { do: 'put', at: spot.at };
   const bin = free.find((s) => s.kind === 'bin');
   return bin ? { do: 'bin', at: bin.at } : null;
 }
 
 function emptyHanded(state: GameState): Goal | null {
-  const waiting = state.customers.filter((c) => servingPoint(c));
+  const waiting = state.customers.filter((c) => servingPoint(c) ?? c.phase.is === 'loose');
   const ready = state.foods.find((f) => waiting.some(wouldTake(f)));
   if (ready) return { do: 'take', at: foodPosition(state, ready) };
   const onBoard = state.foods.find((f) => f.prep.stage === 'whole' && stationOf(f)?.kind === 'board');
   if (onBoard) return { do: 'chop', at: foodPosition(state, onBoard) };
-  const [, spareRubbish] = state.foods.filter(isBad);
+  const rubbish = state.foods.filter(isBad);
+  const inTheWay = rubbish.find((f) => stationOf(f)?.kind !== 'counter');
   const parked = state.foods.find((f) => !HEATS_OR_CUTS.has(stationOf(f)?.kind) && freeTool(state, f));
-  const tidy = spareRubbish ?? parked;
+  const tidy = inTheWay ?? parked;
   if (tidy) return { do: 'take', at: foodPosition(state, tidy) };
 
   const wanted = INGREDIENT_IDS.find((id) => {
@@ -64,7 +75,8 @@ function emptyHanded(state: GameState): Goal | null {
     return orders > state.foods.filter((f) => f.ingredient === id && !isBad(f)).length;
   });
   const burnable = INGREDIENT_IDS.find((id) => INGREDIENTS[id].prep.by === 'heat');
-  const next = wanted ?? (state.foods.length < waiting.length ? burnable : undefined);
+  const isShort = state.foods.length < waiting.length + AMMUNITION;
+  const next = wanted ?? (isShort ? burnable : undefined);
   const crate = STATIONS.find((s) => s.kind === 'crate' && s.ingredient === next);
   return crate ? { do: 'grab', at: crate.at } : null;
 }
@@ -81,7 +93,9 @@ const cook: Bot = (state) => {
   const goal = held ? withFood(state, held) : emptyHanded(state);
   if (!goal) return IDLE;
   const intent = intentOf(state);
-  const inPlace = intent?.do === goal.do && distance(intent.at, goal.at) < SAME_SPOT;
+  const inPlace = intent?.do === 'throw'
+    ? goal.do === 'throw' && intent.customer !== null
+    : intent?.do === goal.do && distance(intent.at, goal.at) < SAME_SPOT;
   return inPlace ? { ...IDLE, action: !state.chef.pressing } : towards(state.chef.at, goal.at);
 };
 

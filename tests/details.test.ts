@@ -5,17 +5,19 @@ import { PRESETS } from '../src/data/difficulty.ts';
 import { chefBy, guest, pass, press, REST, run, scene, stationAt, steak } from './helpers.ts';
 
 describe('which spot the button picks', () => {
-  it('nothing in reach does nothing, and with food in hand it drops the food at the chef', () => {
-    const middle = { x: 0, z: 2.2 };
+  it('nothing in reach does nothing, and with food in hand it tosses the food 2.2 m ahead', () => {
+    const middle = { x: -1.8, z: 1.7 };
     expect(intentOf(scene((s) => (s.chef.at = middle)))).toBeNull();
     const start = scene((s) => {
       s.chef.at = middle;
+      s.chef.facing = { x: 1, z: 0 };
       s.foods = [steak()];
     });
     const { state, types } = press(start);
-    expect(types).toEqual(['dropped']);
-    expect(state.foods[0]?.place).toEqual({ in: 'floor', at: middle });
-    expect(press(state).types).toEqual(['grabbed']);
+    expect(types).toEqual(['thrown']);
+    const later = run(state, 1);
+    expect(later.types).toEqual(['landed']);
+    expect(later.state.foods[0]?.place).toEqual({ in: 'floor', at: { x: expect.closeTo(0.4) as number, z: 1.7 } });
   });
 
   it('counts reach from a point in front of the chef, so turning round changes the target', () => {
@@ -102,24 +104,24 @@ describe('events', () => {
 });
 
 describe('zombies on the loose', () => {
-  it('a second zombie cannot bite within 1.2 s of the first bite', () => {
-    const zombie = (id: number, x: number) => ({ id, kind: 'zombie' as const, wants: 'meat' as const, at: { x, z: 1.6 }, phase: { is: 'loose' as const } });
+  it('a second zombie cannot bite within 2.5 s of the first bite', () => {
+    const zombie = (id: number, x: number) => ({ id, kind: 'zombie' as const, wants: 'meat' as const, at: { x, z: 1.6 }, phase: { is: 'loose' as const, dazed: 0 } });
     const start = scene((s) => {
       s.chef.at = { x: 0, z: 1.6 };
       s.customers = [zombie(1, 0.3), zombie(2, -0.3)];
     });
-    expect(run(start, 1.1).types).toEqual(['bitten']);
-    expect(run(start, 1.3).types).toEqual(['bitten', 'bitten']);
+    expect(run(start, 2.4).types).toEqual(['bitten']);
+    expect(run(start, 2.6).types).toEqual(['bitten', 'bitten']);
   });
 
-  it('smells bad food at 0.75 m but not at 0.85 m', () => {
-    const at = (x: number) => step(scene((s) => {
-      s.chef.at = { x: -2.2, z: 1.6 };
-      s.customers = [{ id: 1, kind: 'zombie', wants: 'meat', at: { x: 1, z: 1.6 }, phase: { is: 'loose' } }];
-      s.foods = [steak({ prep: { stage: 'heating', heat: 2 }, place: { in: 'floor', at: { x: 1 + x, z: 1.6 } } })];
-    }), REST).events.map((e) => e.type);
-    expect(at(0.75)).toEqual(['calmed']);
-    expect(at(0.85)).toEqual([]);
+  it('runs to bad food 2.1 m away and eats it, but does not notice it at 2.3 m', () => {
+    const after = (x: number) => run(scene((s) => {
+      s.chef.at = { x: -2.2, z: -0.9 };
+      s.customers = [{ id: 1, kind: 'zombie', wants: 'meat', at: { x: 0, z: 1.6 }, phase: { is: 'loose', dazed: 0 } }];
+      s.foods = [steak({ prep: { stage: 'heating', heat: 2 }, place: { in: 'floor', at: { x, z: 1.6 } } })];
+    }), 0.2).state.customers[0]?.at.x ?? 0;
+    expect(after(2.1)).toBeGreaterThan(0.3);
+    expect(after(2.3)).toBeLessThan(0);
   });
 });
 

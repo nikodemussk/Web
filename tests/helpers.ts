@@ -11,7 +11,7 @@ export const PRESS: Input = { x: 0, z: 0, action: true };
 
 /** A calm shift: no random spawns, no poison, no stale stock, unless overridden. */
 export function scene(edit: (s: Mutable<GameState>) => void = () => {}, settings: Partial<Settings> = {}): GameState {
-  const calm = { ...PRESETS.Normal, poison: 0, rotten: 0, ...settings };
+  const calm = { ...PRESETS.Normal, poison: 0, rotten: 0, horde: 0, ...settings };
   const state = structuredClone(startShift(1, calm)) as Mutable<GameState>;
   state.spawnIn = 1e9;
   edit(state);

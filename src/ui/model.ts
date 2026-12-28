@@ -5,7 +5,7 @@ import type { Session } from '../session/index.ts';
 export type UiModel =
   | { readonly screen: 'loading'; readonly share: number }
   | { readonly screen: 'failed'; readonly reason: string }
-  | { readonly screen: 'game'; readonly session: Session };
+  | { readonly screen: 'game'; readonly session: Session; readonly fps: number };
 
 export interface UiActions {
   readonly start: () => void;

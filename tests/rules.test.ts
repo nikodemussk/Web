@@ -145,7 +145,7 @@ describe('patience and zombies', () => {
     expect(run(start, 14.9).types).toEqual([]);
     const { state, types } = run(start, 25);
     expect(types).toEqual(['brokeLoose', 'bitten']);
-    expect(state.score).toMatchObject({ lives: 2, bites: 1, reputation: 5 });
+    expect(state.score).toMatchObject({ lives: 3, bites: 1, reputation: 5 });
     expect(state.customers).toEqual([]);
   });
 
@@ -159,25 +159,26 @@ describe('patience and zombies', () => {
     expect(state.customers.map((c) => c.phase.is)).toEqual(['loose', 'turning']);
     const later = run(state, 6);
     expect(later.events.map((e) => e.type)).toEqual(['turned', 'bitten']);
-    expect(later.state.score).toMatchObject({ lives: 2, turned: 1, bites: 2, reputation: 5 });
+    expect(later.state.score).toMatchObject({ lives: 3, turned: 1, bites: 2, reputation: 5 });
   });
 
   const loose = (s: Parameters<NonNullable<Parameters<typeof scene>[0]>>[0]) => {
     s.chef.at = { x: 0, z: 1.6 };
     s.chef.facing = { x: 1, z: 0 };
-    s.customers = [{ id: 200, kind: 'zombie', wants: 'meat', at: { x: 1, z: 1.6 }, phase: { is: 'loose' } }];
+    s.customers = [{ id: 200, kind: 'zombie', wants: 'meat', at: { x: 1, z: 1.6 }, phase: { is: 'loose', dazed: 0 } }];
   };
 
-  it('bad food handed to a loose zombie calms it', () => {
+  it('bad food thrown at a loose zombie calms it', () => {
     const { state, types } = press(scene((s) => {
       loose(s);
       s.foods = [steak({ prep: burnt })];
     }));
-    expect(types).toEqual(['calmed']);
-    expect(run(state, 5).state).toMatchObject({ customers: [], score: { lives: 3 } });
+    expect(types).toEqual(['thrown']);
+    expect(run(state, 5).types).toEqual(['calmed']);
+    expect(run(state, 5).state).toMatchObject({ customers: [], score: { lives: 4 } });
   });
 
-  it.each([['burnt', burnt, 3], ['raw', raw, 2]] as const)('%s food on the floor near a loose zombie', (_, prep, lives) => {
+  it.each([['burnt', burnt, 4], ['raw', raw, 3]] as const)('%s food on the floor near a loose zombie', (_, prep, lives) => {
     const start = scene((s) => {
       loose(s);
       s.foods = [steak({ prep, place: { in: 'floor', at: { x: 0.6, z: 1.6 } } })];
@@ -241,7 +242,7 @@ describe('the shift', () => {
   it('customers come about every `spawn` seconds, faster at the end, and `zombie` percent are zombies', () => {
     const arrivals = { early: 0, late: 0, zombies: 0 };
     for (let seed = 1; seed <= 20; seed++) {
-      let state = startShift(seed, { ...PRESETS.Normal, shift: 300, spawn: 6, zombie: 30, lives: 1e6 });
+      let state = startShift(seed, { ...PRESETS.Normal, shift: 300, spawn: 6, zombie: 30, horde: 0, lives: 1e6 });
       const seen = new Set<number>();
       while (!state.result) {
         state = step(state, REST).state;

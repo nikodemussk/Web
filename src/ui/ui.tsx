@@ -19,7 +19,7 @@ function Screen({ model, actions }: { model: UiModel; actions: UiActions }) {
       return (
         <>
           {model.session.phase === 'playing' && <Hud session={model.session} actions={actions} />}
-          <Menu session={model.session} actions={actions} />
+          <Menu session={model.session} fps={model.fps} actions={actions} />
         </>
       );
   }

@@ -13,10 +13,22 @@ export const RULES = {
   lean: 0.3,
   reach: 0.85,
   biteRange: 0.6,
-  /** A loose zombie notices bad food on the floor from this far. */
-  sniffRange: 0.8,
+  /** A loose zombie runs to bad food on the floor from this far, and eats it from this near. */
+  sniffRange: 2.2,
+  eatRange: 0.4,
+  /** Seconds a loose zombie stands still after food it does not like hits it. */
+  dazed: 2.2,
+  /**
+   * Food flies at `speed` and finds a target up to `range` away, if the chef faces it: `aim` is the cosine of the angle.
+   * Without a target it lands `toss` metres ahead. It never lands further back than `back`, behind the counter.
+   */
+  throwing: { speed: 9, range: 6.5, aim: 0.88, toss: 2.2, hit: 0.45, back: -1.45 },
+  /** When hordes come, as shares of the shift. Seconds of warning, between two zombies, and of roaring in the doorway. */
+  horde: { at: [0.25, 0.55, 0.82], warning: 6, gap: 0.8, roar: 1.3 },
+  /** Coins are multiplied by one more after every `every` meals in a row, up to `most`. */
+  streak: { every: 3, most: 5 },
   /** After a bite the chef cannot be bitten again for this long. */
-  biteGrace: 1.2,
+  biteGrace: 2.5,
   turning: 2.6,
   walkSpeed: 3,
   /** Rot of a nearly rotten crate item, where 1 is rotten. */
@@ -27,5 +39,5 @@ export const RULES = {
   /** Which setting holds the patience of each kind of customer. */
   patience: { human: 'patience', zombie: 'zpatience' },
   /** Coins are base plus bonus times the patience left (0 to 1). */
-  pay: { human: { base: 8, bonus: 8 }, zombie: { base: 16, bonus: 10 } },
+  pay: { human: { base: 8, bonus: 8 }, zombie: { base: 16, bonus: 10 }, loose: 12, thrown: 5 },
 } as const;

@@ -1,5 +1,7 @@
 import { STEP } from '../data/rules.ts';
-import { intentOf, type GameState, type Intent } from '../game/index.ts';
+import { STATIONS, type Point } from '../data/kitchen.ts';
+import { intentOf, type GameEvent, type GameState, type Intent } from '../game/index.ts';
+import { createImpacts } from './impact.ts';
 import { createAir } from './air.ts';
 import { badgesOf } from './badges.ts';
 import { createChef } from './chef.ts';
@@ -19,11 +21,16 @@ interface Frame {
   readonly prev: GameState;
   readonly next: GameState;
   readonly alpha: number;
+  /** What happened since the last frame. */
+  readonly events: readonly GameEvent[];
   readonly frameMs: number;
 }
 
 const LONGEST_STEP = 0.1;
 const TABLE_HEIGHT = 0.95;
+/** Guests sit here, and only their upper body shows. */
+const BEHIND_COUNTER = -2;
+const CHEST = 1.3;
 
 /** Turns game time into the time that passed since the last frame. Tells when another shift has begun. */
 function createTime(): (frame: Frame) => Moment & { readonly isNewShift: boolean } {
@@ -37,8 +44,15 @@ function createTime(): (frame: Frame) => Moment & { readonly isNewShift: boolean
 }
 
 /** How high above the floor the action button would act. */
+function throwHeight({ x, z }: Point, room: Room): number {
+  const tool = STATIONS.find((s) => s.at.x === x && s.at.z === z);
+  if (tool) return room.heightOf(tool.id);
+  return z < BEHIND_COUNTER ? CHEST : FLOOR_HEIGHT;
+}
+
 function heightOf(intent: Intent | null, { foods }: GameState, room: Room): number {
-  if (!intent || intent.do === 'drop') return FLOOR_HEIGHT;
+  if (!intent) return FLOOR_HEIGHT;
+  if (intent.do === 'throw') return throwHeight(intent.at, room);
   if ('to' in intent && intent.to.in === 'station') return room.heightOf(intent.to.id);
   const place = 'food' in intent ? foods.find((f) => f.id === intent.food)?.place : undefined;
   if (place?.in === 'station') return room.heightOf(place.id);
@@ -46,6 +60,9 @@ function heightOf(intent: Intent | null, { foods }: GameState, room: Room): numb
 }
 
 const isCooking = ({ foods }: GameState): boolean => foods.some((f) => f.prep.stage === 'heating' && f.place.in === 'station');
+
+const isUnderAttack = ({ horde, customers }: GameState): boolean =>
+  horde.waiting > 0 || customers.some((c) => c.phase.is === 'loose');
 
 /** Signs keep a readable size when the camera is far away, as on a phone. */
 const signScale = ({ camera }: Stage): number => Math.max(1, Math.min(1.45, camera.position.length() / 13));
@@ -61,6 +78,9 @@ function build(canvas: HTMLCanvasElement, models: Models): (frame: Frame) => voi
   const foods = createFoods(models, stage.scene, { room, chef });
   stage.scene.add(room.root, chef.root, air.mesh);
   stage.overlay.add(marker.mesh, signs.mesh);
+  const impacts = createImpacts();
+  stage.scene.add(impacts.mesh);
+  stage.overlay.add(impacts.words);
   const timeOf = createTime();
 
   const signal = (state: GameState, { time }: Moment): void => {
@@ -69,17 +89,20 @@ function build(canvas: HTMLCanvasElement, models: Models): (frame: Frame) => voi
     marker.show(intent, heightOf(intent, state, room), time);
     signs.show(badgesOf(state), time, signScale(stage));
     stage.lights.flicker(time, isCooking(state));
+    stage.lights.alarm(time, isUnderAttack(state));
   };
   return (frame) => {
     const { prev, next, alpha, frameMs } = frame;
     const now = timeOf(frame);
-    if (now.isNewShift) [people, foods].forEach((crowd) => crowd.clear());
+    if (now.isNewShift) [people, foods, impacts].forEach((crowd) => crowd.clear());
+    stage.kick(impacts.add(frame.events, now.time));
+    impacts.show(now.time, signScale(stage));
     chef.update(frame, now);
     people.update(frame, now);
     room.swing(next.customers.map((c) => c.at), now);
     foods.update(next, now);
     signal(next, now);
-    stage.render(frameMs, { at: between(prev.chef.at, next.chef.at, alpha), isHurt: next.chef.safeFor > 0 }, now);
+    stage.render(frameMs, { at: between(prev.chef.at, next.chef.at, alpha) }, now);
   };
 }
 
@@ -87,7 +110,7 @@ function build(canvas: HTMLCanvasElement, models: Models): (frame: Frame) => voi
 export async function createView(canvas: HTMLCanvasElement, onProgress: (share: number) => void): Promise<{ draw(frame: Frame): void }> {
   const draw = build(canvas, await loadModels((share) => onProgress(share * 0.9)));
   const everyone = crowdedKitchen();
-  draw({ prev: everyone, next: everyone, alpha: 1, frameMs: 16 });
+  draw({ prev: everyone, next: everyone, alpha: 1, events: [], frameMs: 16 });
   onProgress(1);
   return { draw };
 }

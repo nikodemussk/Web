@@ -4,7 +4,9 @@ import { RULES, STEP } from '../data/rules.ts';
 import { moveChef, pressAction } from './chef.ts';
 import { spawnCustomers, updateCustomers } from './customers.ts';
 import { ageFoods } from './food.ts';
+import { updateHorde } from './horde.ts';
 import { keepScore, resultOf } from './score.ts';
+import { flyFoods } from './throw.ts';
 import type { GameEvent, GameState, Input, Shift } from './types.ts';
 
 export function startShift(seed: number, settings: Settings): GameState {
@@ -14,10 +16,11 @@ export function startShift(seed: number, settings: Settings): GameState {
     rng: seed | 0,
     nextId: 1,
     spawnIn: RULES.firstSpawn,
+    horde: { wave: 0, waiting: 0, next: 0 },
     chef: { at: CHEF_START, velocity: { x: 0, z: 0 }, facing: { x: 0, z: 1 }, pressing: false, safeFor: 0 },
     foods: [],
     customers: [],
-    score: { coins: 0, reputation: RULES.reputation, lives: settings.lives, fed: 0, turned: 0, bites: 0 },
+    score: { coins: 0, reputation: RULES.reputation, lives: settings.lives, fed: 0, turned: 0, bites: 0, streak: 0, bestStreak: 0 },
     result: null,
   };
 }
@@ -42,7 +45,9 @@ export function step(state: GameState, input: Input): { state: GameState; events
   moveChef(shift, input);
   pressAction(shift, input.action, emit);
   ageFoods(shift, emit);
+  flyFoods(shift, emit);
   updateCustomers(shift, emit);
+  updateHorde(shift, emit);
   spawnCustomers(shift, emit);
 
   shift.tick++;

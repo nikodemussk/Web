@@ -32,6 +32,7 @@ function greenOf({ kind, phase }: Customer, bornZombie: boolean): number {
   return phase.is === 'turning' ? clamp(1 - phase.left / RULES.turning) : 0;
 }
 
+const isDazed = ({ phase }: Customer): boolean => phase.is === 'loose' && phase.dazed > 0;
 const unrestOf = ({ phase }: Customer): number => (phase.is === 'seated' ? clamp(1 - phase.patience / 0.45) : 0);
 
 /** The dish in the hands of someone who was just served. It gets smaller with every bite. */
@@ -72,9 +73,10 @@ function createActor(models: Models, first: Customer, clock: () => Moment): Acto
   const coat = createCoat('skin');
   const bornZombie = first.kind === 'zombie';
   const person: Person = createPerson(models, first, coat);
+  const { root } = person;
   const dish = createDish(models);
-  const serve = createMeal(dish, person.root);
-  const walk = createWalk(person.root);
+  const serve = createMeal(dish, root);
+  const walk = createWalk(root);
   const enter = createEntrance(first.phase.is === 'arriving');
   let behind = 0;
   let green = 0;
@@ -87,10 +89,11 @@ function createActor(models: Models, first: Customer, clock: () => Moment): Acto
     green = mix(green, greenOf(customer, bornZombie), follow(5, now));
     sicken(coat, green, pose === 'hunt' ? 1 : bornZombie || green > 0.6 ? 0.25 : 0);
     serve(customer, now);
+    root.rotation.z = isDazed(customer) ? Math.sin(now.time * 9) * 0.28 : 0;
     final = customer;
   };
   return {
-    root: person.root,
+    root,
     update(customer, at, state) {
       const entering = enter(at, clock().seconds);
       show(customer, entering.at, entering.isLate ? walkOf(customer.kind) : poseOf(state, customer));

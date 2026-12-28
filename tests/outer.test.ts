@@ -65,7 +65,7 @@ describe('outer helpers', () => {
   it('seated humans panic only while a zombie is loose', () => {
     const human = guest('human');
     expect(poseOf(scene(), human)).toBe('sit');
-    const looseZombie = { ...guest('zombie', 1), kind: 'zombie' as const, phase: { is: 'loose' as const } };
+    const looseZombie = { ...guest('zombie', 1), kind: 'zombie' as const, phase: { is: 'loose' as const, dazed: 0 } };
     expect(poseOf(scene((s) => (s.customers = [looseZombie])), human)).toBe('panic');
   });
 });

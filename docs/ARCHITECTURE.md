@@ -29,8 +29,8 @@ Pure means no three.js, React, browser, clock or `Math.random`.
 | | Read helpers: `qualityOf`, `isBad`, `accepts`, `foodPosition`, `stationOf`, `servingPoint`, `secondsLeft`, `distance`, `nextStop`, `standable` |
 | `session` | `openMenu`, `startPlaying`, `togglePause`, `pause`, `toggleMute`, `tune`: each returns a new `Session` |
 | | `advance(session, input): { session, events }`, `isRunning(session)` |
-| `view` | `createView(canvas, onProgress): Promise<{ draw({ prev, next, alpha, frameMs }) }>` |
-| `audio` | `createAudio(): { unlock, play(events), setMuted, sizzle(state) }` |
+| `view` | `createView(canvas, onProgress): Promise<{ draw({ prev, next, alpha, events, frameMs }) }>` |
+| `audio` | `createAudio(): { unlock, play(events), setMuted, follow(state) }` |
 | `input` | `createInput(surface, pause): { sample(): Input }` |
 | `ui` | `createUi(host, actions): (model) => void` |
 | `save` | `load(open): Save`, `store(open, save)`, `parseSave(unknown): Save` |
@@ -53,6 +53,19 @@ Pure means no three.js, React, browser, clock or `Math.random`.
 - **One answer to "what does the button do?"** The rules, the hint on screen and the bot all ask `intentOf`.
 - **Events.** Score and sound follow from the list that `step` returns.
 - **Tables.** A new recipe is one row. The sliders, the presets and the save check read one table.
+
+## What makes it fun, and how that is checked
+The first playable version was not fun. In 90 simulated shifts a steady cook never saw a zombie break loose, and on Normal stood still 61% of the time.
+
+| Change | Where |
+|---|---|
+| Throw food at stoves, guests and zombies. The game helps the aim | `game/throw.ts` |
+| Three hordes a shift, each bigger, with 6 seconds of warning | `game/horde.ts` |
+| A streak multiplies coins, a mistake ends it | `game/score.ts` |
+| Splashes, words, shake and short freezes, one table row per event | `view/impact.ts`, `view/words.ts`, `app/pace.ts` |
+| Music that speeds up | `audio/music.ts` |
+
+After it, the same steady cook stands still about 21% of the time on Normal and 11% on Nightmare. Only people can say whether it is fun.
 
 ## How it was made
 Three designers were started with the same brief. One failed to start, because its model needs paid credits. Two finished.
@@ -82,7 +95,7 @@ The scorecard was written and locked before either ran. No judge from another AI
 **Also rejected:** an entity component system (built for thousands of things, this game has under 20), a Redux store (rules would sit behind the UI library), and interfaces for each outer part (the rules never call outwards, so they would be empty).
 
 ## Known limits
-- `src` has 3575 lines of TypeScript. The aim was 900, set before the realistic 3D view existed.
+- `src` has 4161 lines of TypeScript. The aim was 900, set before the realistic 3D view existed.
 - Check A8 fails: 28% of the code is pure, the limit is 50%. The realistic 3D view added code that has to draw. The rules did not change.
 - There are 5 runtime packages. The aim was 3. The two extra ones only hold the fonts.
 - Sound, touch and menus have no automatic tests. A test player served humans and zombies in a real browser with key presses.

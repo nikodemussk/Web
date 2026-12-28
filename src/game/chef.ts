@@ -3,6 +3,7 @@ import { RULES, STEP } from '../data/rules.ts';
 import { feed, servingPoint } from './customers.ts';
 import { accepts, chop, discard, foodPosition, stationOf, takeFromCrate } from './food.ts';
 import { distance, nearest, standable } from './space.ts';
+import { isSelfDefence, throwFood, throwFrom } from './throw.ts';
 import type { Emit, GameState, Input, Intent, Shift } from './types.ts';
 
 type Food = GameState['foods'][number];
@@ -37,7 +38,7 @@ function withFood(state: GameState, held: Food): Intent[] {
 function emptyHanded(state: GameState): Intent[] {
   const crates = STATIONS.flatMap((s): Intent[] =>
     s.kind === 'crate' ? [{ do: 'grab', at: s.at, ingredient: s.ingredient }] : []);
-  const foods = state.foods.map((f): Intent => {
+  const foods = state.foods.filter((f) => f.place.in !== 'air').map((f): Intent => {
     const at = foodPosition(state, f);
     const choppable = f.prep.stage === 'whole' && stationOf(f)?.kind === 'board';
     return choppable ? { do: 'chop', at, food: f.id } : { do: 'take', at, food: f.id, to: { in: 'hand' } };
@@ -50,9 +51,10 @@ export function intentOf(state: GameState): Intent | null {
   const { at, facing } = state.chef;
   const front: Point = { x: at.x + facing.x * RULES.lean, z: at.z + facing.z * RULES.lean };
   const held = state.foods.find((f) => f.place.in === 'hand');
+  const toss = held ? throwFrom(state, held) : null;
+  if (held && toss && isSelfDefence(state, held, toss)) return toss;
   const best = nearest(front, held ? withFood(state, held) : emptyHanded(state));
-  if (best && distance(front, best.at) <= RULES.reach) return best;
-  return held ? { do: 'drop', at, food: held.id, to: { in: 'floor', at } } : null;
+  return best && distance(front, best.at) <= RULES.reach ? best : toss;
 }
 
 export function pressAction(shift: Shift, down: boolean, emit: Emit): void {
@@ -62,7 +64,7 @@ export function pressAction(shift: Shift, down: boolean, emit: Emit): void {
   if (intent) perform(shift, intent, emit);
 }
 
-const MOVED = { take: 'grabbed', put: 'placed', drop: 'dropped' } as const;
+const MOVED = { take: 'grabbed', put: 'placed' } as const;
 
 function perform(shift: Shift, intent: Intent, emit: Emit): void {
   const { at } = intent;
@@ -75,7 +77,10 @@ function perform(shift: Shift, intent: Intent, emit: Emit): void {
   if (intent.do === 'chop') return chop(shift, food, emit);
   if (intent.do === 'serve') {
     const customer = shift.customers.find((c) => c.id === intent.customer);
-    if (customer && feed(customer, food, emit)) discard(shift, food);
+    if (customer && feed(shift, { customer, food, thrown: false }, emit)) discard(shift, food);
+  } else if (intent.do === 'throw') {
+    throwFood(shift, food, at);
+    emit({ type: 'thrown', at: shift.chef.at });
   } else if (intent.do === 'bin') {
     discard(shift, food);
     emit({ type: 'binned', at });

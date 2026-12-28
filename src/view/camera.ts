@@ -48,11 +48,14 @@ export function frameRoom(aspect: number): Framing {
 }
 
 const LAG = 2.2;
+/** Metres the picture jumps at the hardest hit, and how fast it calms down. */
+const JOLT = 0.09;
+const SETTLE = 5;
 /** The view moves this share of the chef's way, so the room never leaves the screen by much. */
 const SHARE = { x: 0.07, z: 0.05 };
 
-/** Whom the view follows. A bite shakes it. */
-export interface Subject { readonly at: Point; readonly isHurt: boolean }
+/** Whom the view follows. */
+export interface Subject { readonly at: Point }
 
 /** A fixed angle on the kitchen that leans softly towards the chef. */
 export function createCamera() {
@@ -62,21 +65,25 @@ export function createCamera() {
   let shake = 0;
   return {
     camera,
+    kick(strength: number): void {
+      shake = Math.max(shake, strength);
+    },
     resize(aspect: number): void {
       framing = frameRoom(aspect);
       camera.aspect = aspect;
       camera.fov = framing.fov;
       camera.updateProjectionMatrix();
     },
-    follow({ at, isHurt }: Subject, now: Moment): void {
+    follow({ at }: Subject, now: Moment): void {
       const share = follow(LAG, now);
       lean.x = mix(lean.x, at.x * SHARE.x, share);
       lean.z = mix(lean.z, at.z * SHARE.z, share);
-      shake = mix(shake, isHurt ? 1 : 0, follow(isHurt ? 30 : 3, now));
+      shake = mix(shake, 0, follow(SETTLE, now));
       const { distance, pitch, target } = framing;
-      const jolt = Math.sin(now.time * 71) * 0.03 * shake;
-      camera.position.set(lean.x + jolt, target.y + Math.sin(pitch) * distance, target.z + lean.z + Math.cos(pitch) * distance);
-      camera.lookAt(lean.x + jolt, target.y, target.z + lean.z);
+      const jolt = Math.sin(now.time * 71) * JOLT * shake;
+      const bounce = Math.sin(now.time * 53 + 1) * JOLT * shake;
+      camera.position.set(lean.x + jolt, target.y + bounce + Math.sin(pitch) * distance, target.z + lean.z + Math.cos(pitch) * distance);
+      camera.lookAt(lean.x + jolt, target.y + bounce, target.z + lean.z);
     },
   };
 }

@@ -3,20 +3,22 @@ import { DOOR, SEATS, type Point } from '../data/kitchen.ts';
 import { RULES, STEP } from '../data/rules.ts';
 import { discard, isBad, qualityOf } from './food.ts';
 import { between, chance, pick } from './random.ts';
+import { multiplierOf } from './score.ts';
 import { distance, nearest, walk } from './space.ts';
 import type { Chef, Customer, Emit, Food, GameState, Human, Shift, Turning, Zombie } from './types.ts';
 
 const stoolOf = (seat: number): Point => SEATS[seat]?.stool ?? DOOR;
+type ReadCustomer = GameState['customers'][number];
+type ReadFood = GameState['foods'][number];
 type Refusal = 'raw' | 'wrong dish' | 'too fresh';
 
 /** Where the chef can hand food to this customer, or null when the customer is not taking any. */
-export function servingPoint({ phase, at }: GameState['customers'][number]): Point | null {
-  if (phase.is === 'loose') return at;
+export function servingPoint({ phase }: ReadCustomer): Point | null {
   return phase.is === 'seated' ? (SEATS[phase.seat]?.pass ?? null) : null;
 }
 
 /** What a customer does with a dish. Humans do eat bad food. That is the problem. */
-function reactionTo(customer: Customer, food: Food): 'eats' | 'sickens' | Refusal {
+function reactionTo(customer: ReadCustomer, food: ReadFood): 'eats' | 'sickens' | Refusal {
   switch (customer.kind) {
     case 'zombie':
       return isBad(food) ? 'eats' : 'too fresh';
@@ -27,13 +29,19 @@ function reactionTo(customer: Customer, food: Food): 'eats' | 'sickens' | Refusa
   }
 }
 
-/** Hands a dish to a customer. False when they refuse it. */
-export function feed(customer: Customer, food: Food, emit: Emit): boolean {
+/** Whether this customer would take this dish now and be glad. */
+export const isHungryFor = (customer: ReadCustomer, food: ReadFood): boolean =>
+  (customer.phase.is === 'seated' || customer.phase.is === 'loose') && reactionTo(customer, food) === 'eats';
+
+interface Meal { readonly customer: Customer; readonly food: Food; readonly thrown: boolean }
+
+/** Gives a dish to a customer. False when they refuse it. */
+export function feed(shift: Shift, { customer, food, thrown }: Meal, emit: Emit): boolean {
   const { at } = customer;
   const reaction = reactionTo(customer, food);
   switch (reaction) {
     case 'eats':
-      eat(customer, emit);
+      eat(shift, { customer, thrown }, emit);
       return true;
     case 'sickens':
       emit({ type: 'sickened', at });
@@ -45,12 +53,14 @@ export function feed(customer: Customer, food: Food, emit: Emit): boolean {
   }
 }
 
-/** Seated customers pay more the sooner they eat. A loose zombie only calms down. */
-function eat(customer: Customer, emit: Emit): void {
+/** Seated customers pay more the sooner they eat. A streak multiplies it all. */
+function eat({ score }: Shift, { customer, thrown }: Omit<Meal, 'food'>, emit: Emit): void {
   const { kind, phase, at } = customer;
   const { base, bonus } = RULES.pay[kind];
-  if (phase.is === 'seated') emit({ type: 'fed', at, coins: Math.round(base + bonus * phase.patience) });
-  else emit({ type: 'calmed', at });
+  const isSeated = phase.is === 'seated';
+  const pay = (isSeated ? base + bonus * phase.patience : RULES.pay.loose) + (thrown ? RULES.pay.thrown : 0);
+  const coins = Math.round(pay) * multiplierOf(score.streak);
+  emit({ type: isSeated ? 'fed' : 'calmed', at, coins, thrown, streak: score.streak + 1 });
   customer.phase = { is: 'leaving', because: 'ate' };
 }
 
@@ -85,6 +95,13 @@ function update(shift: Shift, customer: Customer, emit: Emit): Customer | null {
   }
 }
 
+/** Counts down the time a hit zombie stands still. */
+function isDazed({ phase }: Zombie): boolean {
+  if (phase.is !== 'loose') return false;
+  phase.dazed = Math.max(0, phase.dazed - STEP);
+  return phase.dazed > 0;
+}
+
 /** One step on foot. True on arrival. */
 function walkTo(customer: Customer, goal: Point): boolean {
   customer.at = walk(customer.at, goal, RULES.walkSpeed * STEP);
@@ -98,7 +115,7 @@ function losePatience(customer: Customer, emit: Emit): void {
       customer.phase = { is: 'leaving', because: 'hungry' };
       return emit({ type: 'stormedOut', at });
     case 'zombie':
-      customer.phase = { is: 'loose' };
+      customer.phase = { is: 'loose', dazed: 0 };
       return emit({ type: 'brokeLoose', at });
     default:
       customer satisfies never;
@@ -112,21 +129,29 @@ function finishTurning(customer: Customer, { seat, left }: Turning, emit: Emit):
   return { id, wants, at, kind: 'zombie', phase: { is: 'seated', seat, patience: 1 } };
 }
 
-/** A loose zombie eats bad food on the floor nearby. Otherwise it goes for the nearest of chef and seated humans. */
+/** A loose zombie runs to bad food on the floor nearby and eats it. Otherwise it goes for the nearest of chef and seated humans. */
 function hunt(shift: Shift, zombie: Zombie, emit: Emit): void {
-  const bait = shift.foods.find(
-    (f) => f.place.in === 'floor' && isBad(f) && distance(f.place.at, zombie.at) < RULES.sniffRange,
-  );
+  if (isDazed(zombie)) return;
+  const pace = shift.settings.zspeed * STEP;
+  const bait = baitFor(shift, zombie);
   if (bait) {
-    eat(zombie, emit);
-    return discard(shift, bait);
+    zombie.at = walk(zombie.at, bait.at, pace);
+    if (distance(zombie.at, bait.at) > RULES.eatRange) return;
+    eat(shift, { customer: zombie, thrown: false }, emit);
+    return discard(shift, bait.food);
   }
   const seated = shift.customers.filter((c) => c.kind === 'human').filter((c) => c.phase.is === 'seated');
   const prey = nearest<Human | Chef>(zombie.at, [shift.chef, ...seated]) ?? shift.chef;
-  zombie.at = walk(zombie.at, prey.at, shift.settings.zspeed * STEP);
+  zombie.at = walk(zombie.at, prey.at, pace);
   if (distance(zombie.at, prey.at) > RULES.biteRange) return;
   if ('kind' in prey) biteHuman(prey, emit);
   else biteChef(prey, zombie, emit);
+}
+
+function baitFor({ foods }: Shift, { at }: Zombie): { at: Point; food: Food } | undefined {
+  const baits = foods.flatMap((food) => (food.place.in === 'floor' && isBad(food) ? [{ at: food.place.at, food }] : []));
+  const closest = nearest(at, baits);
+  return closest && distance(at, closest.at) < RULES.sniffRange ? closest : undefined;
 }
 
 /** The human turns and the zombie hunts on. */

@@ -3,7 +3,8 @@ import type { Save } from '../session/index.ts';
 /** A function, because a browser can refuse even to hand out its storage. */
 type OpenStore = () => Pick<Storage, 'getItem' | 'setItem'>;
 
-const KEY = 'rotten-diner';
+/** The 2 is for the second set of rules. Scores and settings of the first do not compare. */
+const KEY = 'rotten-diner-2';
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const finite = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 

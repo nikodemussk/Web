@@ -13,6 +13,8 @@ export interface Stage {
   readonly overlay: THREE.Scene;
   readonly lights: Lights;
   readonly camera: THREE.PerspectiveCamera;
+  /** Shakes the picture. 1 is a hard hit. */
+  readonly kick: (strength: number) => void;
   readonly render: (frameMs: number, chef: Subject, now: Moment) => void;
 }
 
@@ -45,6 +47,7 @@ export function createStage(canvas: HTMLCanvasElement, setFurShells: (count: num
   const lens = createLens(renderer, scene, view.camera);
   const resolution = createResolutionControl();
   const isResized = watchSize(canvas);
+  const isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let current: Ratio | null = null;
   let frames = 0;
 
@@ -75,5 +78,5 @@ export function createStage(canvas: HTMLCanvasElement, setFurShells: (count: num
     renderer.render(overlay, view.camera);
     renderer.autoClear = true;
   };
-  return { renderer, scene, overlay, lights, camera: view.camera, render };
+  return { renderer, scene, overlay, lights, camera: view.camera, kick: (strength) => view.kick(isCalm ? 0 : strength), render };
 }

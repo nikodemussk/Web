@@ -1,11 +1,13 @@
 import { createAudio } from '../audio/audio.ts';
 import { BOTS } from '../bot/index.ts';
+import type { GameEvent } from '../game/index.ts';
 import { createInput } from '../input/input.ts';
 import { load, store } from '../save/save.ts';
 import { advance, isRunning, openMenu, pause, startPlaying, toggleMute, togglePause, tune, type Session } from '../session/index.ts';
 import { createUi } from '../ui/ui.tsx';
 import { createView } from '../view/view.ts';
 import { createClock } from './clock.ts';
+import { createMeter, holdFor } from './pace.ts';
 
 /** Ten screen updates a second are enough for numbers. The 3D view draws every frame. */
 const STEPS_PER_UI_UPDATE = 6;
@@ -15,6 +17,7 @@ const host = document.getElementById('ui');
 if (!canvas || !host) throw new Error('index.html must hold a <canvas> and an element with id "ui"');
 
 let session = openMenu(load(() => localStorage), Date.now());
+let fps = 0;
 const audio = createAudio();
 const renderUi = createUi(host, {
   start: () => act((now) => startPlaying(now, Date.now())),
@@ -37,28 +40,36 @@ function act(update: (session: Session) => Session): void {
 
 function refresh(): void {
   audio.setMuted(session.save.muted);
-  audio.sizzle(session.phase === 'playing' ? session.next : null);
-  renderUi({ screen: 'game', session });
+  audio.follow(session.phase === 'playing' ? session.next : null);
+  renderUi({ screen: 'game', session, fps });
 }
 
 function run(view: Awaited<ReturnType<typeof createView>>, surface: HTMLCanvasElement): void {
   const input = createInput(surface, () => act(togglePause));
   const clock = createClock();
+  const meter = createMeter();
   let last = performance.now();
+  let hold = 0;
+  let events: readonly GameEvent[] = [];
 
   const playStep = (): void => {
     const pressed = input.sample();
     const played = advance(session, session.phase === 'menu' ? BOTS.cook(session.next) : pressed);
     change(played.session);
     audio.play(played.events);
+    events = [...events, ...played.events];
     if (session.phase === 'over' || session.next.tick % STEPS_PER_UI_UPDATE === 0) refresh();
   };
   const frame = (now: number): void => {
     const frameMs = now - last;
     last = now;
-    const { steps, alpha } = clock(isRunning(session) ? frameMs : 0);
+    fps = meter(frameMs);
+    const { steps, alpha } = clock(isRunning(session) && hold <= 0 ? frameMs : 0);
+    hold = Math.max(0, hold - frameMs);
     for (let i = 0; i < steps; i++) playStep();
-    view.draw({ prev: session.prev, next: session.next, alpha, frameMs });
+    hold = Math.max(hold, holdFor(events));
+    view.draw({ prev: session.prev, next: session.next, alpha, events, frameMs });
+    events = [];
     requestAnimationFrame(frame);
   };
   document.addEventListener('visibilitychange', () => document.hidden && act(pause));

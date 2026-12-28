@@ -3,7 +3,8 @@ import { INGREDIENTS, type IngredientId } from '../data/ingredients.ts';
 import { STATIONS, type Point, type Station } from '../data/kitchen.ts';
 import { RULES, STEP } from '../data/rules.ts';
 import { between, chance } from './random.ts';
-import type { Emit, Food, GameState, Prep, Quality, Shift } from './types.ts';
+import { distance } from './space.ts';
+import type { Emit, Flight, Food, GameState, Prep, Quality, Shift } from './types.ts';
 
 type ReadFood = GameState['foods'][number];
 
@@ -27,7 +28,14 @@ export function stationOf({ place }: ReadFood): Station | undefined {
 }
 
 export function foodPosition(state: GameState, food: ReadFood): Point {
-  return food.place.in === 'floor' ? food.place.at : (stationOf(food)?.at ?? state.chef.at);
+  const { place } = food;
+  if (place.in === 'floor') return place.at;
+  return place.in === 'air' ? along(place) : (stationOf(food)?.at ?? state.chef.at);
+}
+
+function along({ from, to, flown }: Flight): Point {
+  const share = Math.min(1, flown / Math.max(flown, distance(from, to)));
+  return { x: from.x + (to.x - from.x) * share, z: from.z + (to.z - from.z) * share };
 }
 
 /** Whether this food can be put down here now. */
