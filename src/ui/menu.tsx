@@ -79,7 +79,7 @@ function Results({ session }: { session: Session }) {
 
 function titleOf({ phase, next: { result }, outcome }: Session): string {
   if (phase === 'paused') return 'Paused';
-  if (phase !== 'over') return 'Rotten Diner';
+  if (phase !== 'over') return 'Cozy Diner';
   return result === 'survived' && !outcome?.stars ? 'You survived, but earned too little' : RESULT_TITLE[result ?? 'survived'];
 }
 

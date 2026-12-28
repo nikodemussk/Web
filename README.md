@@ -1,4 +1,4 @@
-# Rotten Diner
+# Cozy Diner
 
 A cooking game in the browser. You are a rat inside a head chef's tall hat, steering him by the hair.
 Humans want their food cooked right. Zombies want it rotten, burnt or poisonous. Mix them up and the humans turn.

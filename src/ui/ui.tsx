@@ -10,7 +10,7 @@ function Screen({ model, actions }: { model: UiModel; actions: UiActions }) {
     case 'loading':
       return (
         <main className="cover">
-          <h1>Rotten Diner</h1>
+          <h1>Cozy Diner</h1>
           <progress value={model.share} aria-label="Opening the kitchen" />
         </main>
       );

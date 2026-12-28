@@ -1,4 +1,4 @@
-# Rotten Diner: architecture
+# Cozy Diner: architecture
 
 The game is one pure function: `step(state, input) -> { state, events }`.
 The 3D view, sound, menus and saving sit around it. They read the state, react to the events, or supply the input. They cannot change the rules.
