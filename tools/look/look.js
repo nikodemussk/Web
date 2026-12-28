@@ -3,7 +3,7 @@
 import { BOTS } from '../../src/bot/index.ts';
 import { PRESETS } from '../../src/data/difficulty.ts';
 import { SEATS } from '../../src/data/kitchen.ts';
-import { startShift, step } from '../../src/game/index.ts';
+import { setUp, startShift, step } from '../../src/game/index.ts';
 import { createView } from '../../src/view/view.ts';
 
 const canvas = document.querySelector('canvas');
@@ -30,32 +30,36 @@ const person = (kind, phase, extra = {}) => {
   const at = extra.at ?? seat?.stool ?? { x: 0, z: 0 };
   return { id: extra.id ?? nextId++, kind, wants: extra.wants ?? 'meat', at, phase };
 };
-const start = startShift(1, PRESETS.Normal);
+/** `won` nights are behind the player, and the last open one is played. */
+const begin = (seed, preset, won = 10) => startShift(seed, setUp({ settings: PRESETS[preset], night: Math.min(9, won), won, spots: {} }));
+const start = begin(1, 'Normal');
 const at = (x, z, look = [0, 1], v = [0, 0]) =>
   ({ ...start.chef, at: { x, z }, facing: { x: look[0], z: look[1] }, velocity: { x: v[0], z: v[1] } });
 const slices = (poisonous) => ({ stage: 'sliced', poisonous });
 
 const SCENES = {
-  empty: { chef: at(0, 1.6) },
+  build: { hand: { at: { col: 6, row: 5 }, held: 'turbo-0', problem: null } },
+  blocked: { hand: { at: { col: 6, row: 0 }, held: 'board-0', problem: 'counter' } },
+  empty: { chef: at(0, 1) },
   foods: {
-    chef: at(-1.8, 1.6),
+    chef: at(-3.4, 1.4),
     foods: [
       food('meat', on('stove-0'), heat(0.5)), food('fish', on('stove-1'), heat(1.2)), food('meat', on('stove-2'), heat(1.7)),
-      food('mushroom', on('board-0'), { stage: 'whole', chopsLeft: 2 }), food('mushroom', on('board-1'), slices(false)),
-      food('meat', on('counter-0'), heat(1)), food('fish', on('counter-1'), heat(2)), food('meat', on('counter-2'), heat(1), 1), food('mushroom', on('counter-3'), slices(true)),
+      food('mushroom', on('board-0'), { stage: 'whole', chopsLeft: 2 }), food('mushroom', on('block-0'), slices(false)),
+      food('meat', on('table-0'), heat(1)), food('fish', on('table-1'), heat(2)), food('meat', on('table-2'), heat(1), 1), food('mushroom', on('compost-0'), slices(true)),
       food('fish', { in: 'floor', at: { x: 0.6, z: 1.7 } }, heat(1), 1), food('meat', { in: 'floor', at: { x: 1.2, z: 1.7 } }, heat(0)),
     ],
   },
   busy: {
-    chef: at(-0.6, -0.8, [1, 0], [4, 0.6]),
+    chef: at(-0.6, -1.1, [1, 0], [4, 0.6]),
     customers: [
       person('human', { is: 'seated', seat: 0, patience: 0.9 }, { id: 3, wants: 'meat' }), person('human', { is: 'seated', seat: 1, patience: 0.5 }, { id: 4, wants: 'fish' }),
       person('zombie', { is: 'seated', seat: 2, patience: 0.2 }, { id: 7 }), person('human', { is: 'seated', seat: 3, patience: 0.7 }, { id: 5, wants: 'mushroom' }),
-      person('zombie', { is: 'loose' }, { id: 6, at: { x: 2, z: 1.4 } }), person('zombie', { is: 'loose' }, { id: 8, at: { x: 2.05, z: -0.6 } }),
+      person('zombie', { is: 'loose' }, { id: 6, at: { x: 2.4, z: 1.4 } }), person('zombie', { is: 'loose' }, { id: 8, at: { x: 3, z: -1 } }),
     ],
     foods: [
       food('meat', { in: 'hand' }, heat(1.1)), food('fish', on('stove-1'), heat(0.6)), food('meat', on('stove-0'), heat(1.7)), food('meat', on('stove-2'), heat(2)),
-      food('mushroom', on('board-0'), { stage: 'whole', chopsLeft: 2 }), food('fish', on('counter-1'), heat(2)), food('meat', on('counter-2'), heat(1), 1), food('mushroom', on('counter-3'), slices(true)),
+      food('mushroom', on('board-0'), { stage: 'whole', chopsLeft: 2 }), food('fish', on('table-1'), heat(2)), food('meat', on('table-2'), heat(1), 1), food('mushroom', on('compost-0'), slices(true)),
     ],
   },
   steer: { chef: at(-0.4, 1.5, [0.7, -0.7], [4.9, 0]) },
@@ -78,9 +82,11 @@ let state = start;
 let frameMs = 16;
 /** Shown with the next picture. */
 let events = [];
+/** Set while the kitchen is rearranged. */
+let hand = null;
 function draw(prev, next) {
   drawn.calls = drawn.triangles = 0;
-  view.draw({ prev, next, alpha: 1, events, frameMs });
+  view.draw({ prev, next, alpha: 1, events, frameMs, hand });
   events = [];
 }
 /** Lets the poses settle at a tiny size, then draws once at full size. */
@@ -111,6 +117,7 @@ const api = {
   },
   scenes: Object.keys(SCENES),
   async pose(name, seconds = 1.5) {
+    hand = SCENES[name].hand ?? null;
     draw(start, start); // the clock goes back, so the people of the last picture go
     let tick = start.tick + 1000;
     await settle(() => {
@@ -122,9 +129,10 @@ const api = {
     return { ...drawn };
   },
   /** Plays a shift with a bot up to `seconds` and shows that moment. */
-  async play(preset, seconds, seed = 1, bot = 'cook') {
+  async play(preset, seconds, seed = 1, bot = 'cook', won = 10) {
+    hand = null;
     draw(start, start);
-    state = startShift(seed, PRESETS[preset]);
+    state = begin(seed, preset, won);
     const next = () => {
       const before = state;
       const played = step(state, BOTS[bot](state));

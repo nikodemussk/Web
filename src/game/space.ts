@@ -1,4 +1,4 @@
-import { FURNITURE, ROOM, type Point, type Rect } from '../data/kitchen.ts';
+import { ROOM, type Point, type Rect } from '../data/kitchen.ts';
 
 const BODY = 0.27;
 const CORNER_GAP = 0.08;
@@ -20,21 +20,8 @@ const grow = (r: Rect, by: number): Rect => ({ x0: r.x0 - by, x1: r.x1 + by, z0:
 const inside = (p: Point, r: Rect): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1;
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
-const WALLS = FURNITURE.map((r) => grow(r, BODY));
 const FLOOR = grow(ROOM, -BODY);
-
-/** The closest spot where a body can stand. */
-export function standable(p: Point): Point {
-  let { x, z } = p;
-  for (const r of WALLS) {
-    if (!inside({ x, z }, r)) continue;
-    const edgeX = x - r.x0 < r.x1 - x ? r.x0 : r.x1;
-    const edgeZ = z - r.z0 < r.z1 - z ? r.z0 : r.z1;
-    if (Math.abs(x - edgeX) < Math.abs(z - edgeZ)) x = edgeX;
-    else z = edgeZ;
-  }
-  return { x: clamp(x, FLOOR.x0, FLOOR.x1), z: clamp(z, FLOOR.z0, FLOOR.z1) };
-}
+const inRoom = ({ x, z }: Point): Point => ({ x: clamp(x, FLOOR.x0, FLOOR.x1), z: clamp(z, FLOOR.z0, FLOOR.z1) });
 
 /** Part of the way from `from` to `to`, as a 0..1 range, that lies inside `band`. */
 function overlap(from: number, to: number, band: readonly [number, number]): readonly [number, number] {
@@ -46,51 +33,84 @@ function overlap(from: number, to: number, band: readonly [number, number]): rea
   return [Math.min(a, b), Math.max(a, b)];
 }
 
-/** Whether a body can walk straight from one point to the other. Sliding along a wall is allowed. */
-function clear(from: Point, to: Point): boolean {
-  return WALLS.every((wall) => {
-    const r = grow(wall, -SKIN);
-    const [xIn, xOut] = overlap(from.x, to.x, [r.x0, r.x1]);
-    const [zIn, zOut] = overlap(from.z, to.z, [r.z0, r.z1]);
-    return Math.min(1, xOut, zOut) - Math.max(0, xIn, zIn) <= TINY;
-  });
+/** Whether a body on the way from one point to the other stays out of a wall. Sliding along it is allowed. */
+function passes(wall: Rect, from: Point, to: Point): boolean {
+  const r = grow(wall, -SKIN);
+  const [xIn, xOut] = overlap(from.x, to.x, [r.x0, r.x1]);
+  const [zIn, zOut] = overlap(from.z, to.z, [r.z0, r.z1]);
+  return Math.min(1, xOut, zOut) - Math.max(0, xIn, zIn) <= TINY;
 }
 
-const CORNERS: readonly Point[] = WALLS.map((r) => grow(r, CORNER_GAP))
-  .flatMap(({ x0, x1, z0, z1 }) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x0, z: z1 }, { x: x1, z: z1 }])
-  .filter((p) => inside(p, FLOOR) && !WALLS.some((r) => inside(p, r)));
+/** The closest spot outside all walls. It lies on an edge of one wall or where two edges meet. */
+function wayOut(walls: readonly Rect[], p: Point): Point {
+  const xs = [p.x, ...walls.flatMap((r) => [r.x0, r.x1])].filter((x) => x >= FLOOR.x0 && x <= FLOOR.x1);
+  const zs = [p.z, ...walls.flatMap((r) => [r.z0, r.z1])].filter((z) => z >= FLOOR.z0 && z <= FLOOR.z1);
+  let best = { at: p, length: Infinity };
+  for (const x of xs)
+    for (const z of zs) {
+      const length = distance(p, { x, z });
+      if (length < best.length && !walls.some((r) => inside({ x, z }, grow(r, -TINY)))) best = { at: { x, z }, length };
+    }
+  return best.at;
+}
 
-/** Walking distance between every two corners, worked out once because the furniture never moves. */
-const WALKS: ReadonlyMap<Point, ReadonlyMap<Point, number>> = (() => {
-  const table = new Map(CORNERS.map((a) => [
-    a, new Map(CORNERS.map((b) => [b, clear(a, b) ? distance(a, b) : Infinity])),
-  ]));
-  const known = (a: Point, b: Point): number => table.get(a)?.get(b) ?? Infinity;
-  for (const via of CORNERS)
-    for (const a of CORNERS)
-      for (const b of CORNERS) table.get(a)?.set(b, Math.min(known(a, b), known(a, via) + known(via, b)));
-  return table;
-})();
+type Ways = ReadonlyMap<Point, ReadonlyMap<Point, number>>;
 
-/** The next point to walk to on the shortest way round the furniture. */
-export function nextStop(from: Point, to: Point): Point {
-  if (clear(from, to)) return to;
-  const exits = CORNERS.filter((c) => clear(c, to));
-  let best = { stop: to, length: Infinity };
-  for (const stop of CORNERS) {
-    if (distance(from, stop) < ARRIVED || !clear(from, stop)) continue;
-    const rest = Math.min(...exits.map((exit) => (WALKS.get(stop)?.get(exit) ?? Infinity) + distance(exit, to)));
-    const length = distance(from, stop) + rest;
-    if (length < best.length) best = { stop, length };
+/** Walking distance between every two corners. */
+function measure(corners: readonly Point[], clear: (from: Point, to: Point) => boolean): Ways {
+  const table = new Map(corners.map((a) => [a, new Map(corners.map((b) => [b, clear(a, b) ? distance(a, b) : Infinity]))]));
+  for (const via of corners) {
+    const onward = table.get(via);
+    for (const row of table.values()) {
+      const there = row.get(via) ?? Infinity;
+      if (there === Infinity) continue;
+      onward?.forEach((rest, b) => there + rest < (row.get(b) ?? Infinity) && row.set(b, there + rest));
+    }
   }
-  return best.stop;
+  return table;
 }
 
-/** One step of a walk, around the furniture. */
-export function walk(from: Point, to: Point, metres: number): Point {
-  const stop = nextStop(from, to);
-  const left = distance(from, stop);
-  if (left <= metres) return stop;
-  const k = metres / left;
-  return standable({ x: from.x + (stop.x - from.x) * k, z: from.z + (stop.z - from.z) * k });
+export interface Floor {
+  /** The closest spot where a body can stand. */
+  readonly standable: (p: Point) => Point;
+  /** The next point to walk to on the shortest way round the furniture. */
+  readonly nextStop: (from: Point, to: Point) => Point;
+  /** One step of a walk, around the furniture. */
+  readonly walk: (from: Point, to: Point, metres: number) => Point;
+}
+
+/** Everything about standing and walking between these blocks. */
+export function createFloor(furniture: readonly Rect[]): Floor {
+  const walls = furniture.map((r) => grow(r, BODY));
+  const clear = (from: Point, to: Point): boolean => walls.every((wall) => passes(wall, from, to));
+  const corners = walls.map((r) => grow(r, CORNER_GAP))
+    .flatMap(({ x0, x1, z0, z1 }) => [{ x: x0, z: z0 }, { x: x1, z: z0 }, { x: x0, z: z1 }, { x: x1, z: z1 }])
+    .filter((p) => inside(p, FLOOR) && !walls.some((r) => inside(p, r)));
+  const ways = measure(corners, clear);
+
+  const standable = (p: Point): Point => {
+    const at = inRoom(p);
+    return walls.some((r) => inside(at, r)) ? wayOut(walls, at) : at;
+  };
+  const nextStop = (from: Point, to: Point): Point => {
+    if (clear(from, to)) return to;
+    const exits = corners.filter((c) => clear(c, to)).map((c) => ({ c, rest: distance(c, to) }));
+    let best = { stop: to, length: Infinity };
+    for (const stop of corners) {
+      const first = distance(from, stop);
+      if (first < ARRIVED || first >= best.length || !clear(from, stop)) continue;
+      const row = ways.get(stop);
+      const length = first + Math.min(...exits.map(({ c, rest }) => (row?.get(c) ?? Infinity) + rest));
+      if (length < best.length) best = { stop, length };
+    }
+    return best.stop;
+  };
+  const walk = (from: Point, to: Point, metres: number): Point => {
+    const stop = nextStop(from, to);
+    const left = distance(from, stop);
+    if (left <= metres) return stop;
+    const k = metres / left;
+    return standable({ x: from.x + (stop.x - from.x) * k, z: from.z + (stop.z - from.z) * k });
+  };
+  return { standable, nextStop, walk };
 }

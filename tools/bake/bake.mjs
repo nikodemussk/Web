@@ -9,9 +9,9 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import * as rules from '../../src/data/kitchen.ts';
 import { open, ROOT, serve } from './browser.mjs';
 
-const { ROOM, DOOR, FURNITURE, STATIONS, SEATS } = rules;
+const { DOOR, COUNTER, SEATS } = rules;
 const JOBS = {
-  kitchen: ['kitchen', { ROOM, DOOR, FURNITURE, STATIONS, SEATS }],
+  kitchen: ['kitchen', { DOOR, COUNTER, SEATS }],
   food: ['food'],
   chef: ['chef'],
   critic: ['zombie', 'critic'], madame: ['zombie', 'madame'], glutton: ['zombie', 'glutton'],

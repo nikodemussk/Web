@@ -53,9 +53,9 @@ function progress({ prep, ingredient }: Food): Omit<Badge, 'at'> | null {
 }
 
 /** Progress of everything on a stove or a board. */
-function work({ foods }: GameState): Badge[] {
-  return foods.flatMap((food): Badge[] => {
-    const station = stationOf(food);
+function work(state: GameState): Badge[] {
+  return state.foods.flatMap((food): Badge[] => {
+    const station = stationOf(state, food);
     const shown = station?.kind === 'stove' || station?.kind === 'board' ? progress(food) : null;
     return station && shown ? [{ ...shown, at: { x: station.at.x, y: FOOD_HEIGHT, z: station.at.z } }] : [];
   });

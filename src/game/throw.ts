@@ -1,8 +1,9 @@
-import { STATIONS, type Point, type Station } from '../data/kitchen.ts';
+import { COUNTER, type Point } from '../data/kitchen.ts';
 import { RULES, STEP } from '../data/rules.ts';
 import { feed, isHungryFor } from './customers.ts';
 import { accepts, discard, foodPosition, isBad } from './food.ts';
-import { distance, standable } from './space.ts';
+import { planOf, type Station } from './plan.ts';
+import { distance } from './space.ts';
 import type { Customer, Emit, Flight, Food, GameState, Intent, Shift } from './types.ts';
 
 type ReadFood = GameState['foods'][number];
@@ -19,7 +20,7 @@ function aim({ at, facing }: GameState['chef'], to: Point): number {
 
 /** Free stoves and boards that can work on this food. */
 const toolsFor = (state: GameState, food: ReadFood): readonly Station[] =>
-  STATIONS.filter((s) => (s.kind === 'stove' || s.kind === 'board') && accepts(state, s, food));
+  planOf(state).stations.filter((s) => (s.kind === 'stove' || s.kind === 'board') && accepts(state, s, food));
 
 /** Who or what the food is meant for, best first: guests who want it and free tools, then any loose zombie to knock back. */
 function targets(state: GameState, food: ReadFood): readonly (readonly Target[])[] {
@@ -39,7 +40,7 @@ export function throwFrom(state: GameState, held: ReadFood): Throw {
     if (best) return { do: 'throw', food: held.id, ...best };
   }
   const ahead = { x: chef.at.x + chef.facing.x * throwing.toss, z: chef.at.z + chef.facing.z * throwing.toss };
-  return { do: 'throw', food: held.id, at: standable(ahead), customer: null };
+  return { do: 'throw', food: held.id, at: planOf(state).standable(ahead), customer: null };
 }
 
 /** Bad food in hand and a loose zombie ahead: nothing else the button could do matters more. */
@@ -75,6 +76,6 @@ function strike(shift: Shift, { food, customer }: { food: Food; customer: Custom
 /** Onto the stove or board it was meant for, or else on the nearest bit of floor the chef can reach. */
 function land(shift: Shift, { food, at }: { food: Food; at: Point }, emit: Emit): void {
   const tool = toolsFor(shift, food).find((s) => distance(s.at, at) < SAME_SPOT);
-  food.place = tool ? { in: 'station', id: tool.id } : { in: 'floor', at: standable({ x: at.x, z: Math.max(at.z, throwing.back) }) };
+  food.place = tool ? { in: 'station', id: tool.id } : { in: 'floor', at: planOf(shift).standable({ x: at.x, z: Math.max(at.z, COUNTER.z1) }) };
   emit({ type: tool ? 'placed' : 'landed', at });
 }

@@ -1,11 +1,17 @@
 import { createAudio } from '../audio/audio.ts';
 import { BOTS } from '../bot/index.ts';
+import { tileCentre } from '../data/kitchen.ts';
 import type { GameEvent } from '../game/index.ts';
+import type { SkillId } from '../data/skills.ts';
+import { createHandInput } from '../input/hand.ts';
 import { createInput } from '../input/input.ts';
 import { load, store } from '../save/save.ts';
-import { advance, isRunning, openMenu, pause, startPlaying, toggleMute, togglePause, tune, type Session } from '../session/index.ts';
+import {
+  advance, backToMenu, chooseNight, isRunning, openKitchen, openMenu, pause, rearrange, resetKitchen, startPlaying, toggleMute, togglePause,
+  tune, type HandMove, type Session,
+} from '../session/index.ts';
 import { createUi } from '../ui/ui.tsx';
-import { createView } from '../view/view.ts';
+import { createView, type View } from '../view/view.ts';
 import { createClock } from './clock.ts';
 import { createMeter, holdFor } from './pace.ts';
 
@@ -18,9 +24,16 @@ if (!canvas || !host) throw new Error('index.html must hold a <canvas> and an el
 
 let session = openMenu(load(() => localStorage), Date.now());
 let fps = 0;
+/** The skill buttons exist before the input does. */
+let useSkill: (skill: SkillId) => void = () => {};
 const audio = createAudio();
 const renderUi = createUi(host, {
-  start: () => act((now) => startPlaying(now, Date.now())),
+  play: (night) => act((now) => startPlaying(chooseNight(now, night), Date.now())),
+  choose: (night) => act((now) => chooseNight(now, night)),
+  openKitchen: () => act(openKitchen),
+  resetKitchen: () => act(resetKitchen),
+  backToMenu: () => act((now) => backToMenu(now, Date.now())),
+  useSkill: (skill) => useSkill(skill),
   togglePause: () => act(togglePause),
   toggleMute: () => act(toggleMute),
   tune: (settings) => act((now) => tune(now, settings)),
@@ -44,8 +57,18 @@ function refresh(): void {
   renderUi({ screen: 'game', session, fps });
 }
 
-function run(view: Awaited<ReturnType<typeof createView>>, surface: HTMLCanvasElement): void {
+/** Moves the player's hand over the kitchen floor. */
+function moveHand(move: HandMove): void {
+  if (session.phase !== 'kitchen') return;
+  const { layout } = session.next;
+  act((now) => rearrange(now, move));
+  if (session.next.layout !== layout) audio.play([{ type: 'placed', at: tileCentre(session.hand.at) }]);
+}
+
+function run(view: View, surface: HTMLCanvasElement): void {
   const input = createInput(surface, () => act(togglePause));
+  useSkill = input.use;
+  createHandInput(surface, { aim: view.aim, move: moveHand });
   const clock = createClock();
   const meter = createMeter();
   let last = performance.now();
@@ -68,7 +91,7 @@ function run(view: Awaited<ReturnType<typeof createView>>, surface: HTMLCanvasEl
     hold = Math.max(0, hold - frameMs);
     for (let i = 0; i < steps; i++) playStep();
     hold = Math.max(hold, holdFor(events));
-    view.draw({ prev: session.prev, next: session.next, alpha, events, frameMs });
+    view.draw({ prev: session.prev, next: session.next, alpha, events, frameMs, hand: session.phase === 'kitchen' ? session.hand : null });
     events = [];
     requestAnimationFrame(frame);
   };

@@ -20,15 +20,17 @@ export const RULES = {
   dazed: 2.2,
   /**
    * Food flies at `speed` and finds a target up to `range` away, if the chef faces it: `aim` is the cosine of the angle.
-   * Without a target it lands `toss` metres ahead. It never lands further back than `back`, behind the counter.
+   * Without a target it lands `toss` metres ahead.
    */
-  throwing: { speed: 9, range: 6.5, aim: 0.88, toss: 2.2, hit: 0.45, back: -1.45 },
-  /** When hordes come, as shares of the shift. Seconds of warning, between two zombies, and of roaring in the doorway. */
-  horde: { at: [0.25, 0.55, 0.82], warning: 6, gap: 0.8, roar: 1.3 },
+  throwing: { speed: 10, range: 8, aim: 0.9, toss: 2.2, hit: 0.45 },
+  /** Seconds of warning, between two zombies, and of roaring in the doorway. */
+  horde: { warning: 6, gap: 0.8, roar: 1.3 },
   /** Coins are multiplied by one more after every `every` meals in a row, up to `most`. */
   streak: { every: 3, most: 5 },
   /** After a bite the chef cannot be bitten again for this long. */
   biteGrace: 2.5,
+  /** After a leap the chef cannot be bitten for this long. */
+  leapGrace: 0.45,
   turning: 2.6,
   walkSpeed: 3,
   /** Rot of a nearly rotten crate item, where 1 is rotten. */

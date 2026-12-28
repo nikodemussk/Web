@@ -1,10 +1,11 @@
-import { INGREDIENT_IDS } from '../data/ingredients.ts';
 import { DOOR, SEATS, type Point } from '../data/kitchen.ts';
 import { RULES, STEP } from '../data/rules.ts';
-import { discard, isBad, qualityOf } from './food.ts';
+import { discard, isBad, menuOf, qualityOf } from './food.ts';
 import { between, chance, pick } from './random.ts';
+import { nightOf } from './night.ts';
+import { planOf } from './plan.ts';
 import { multiplierOf } from './score.ts';
-import { distance, nearest, walk } from './space.ts';
+import { distance, nearest } from './space.ts';
 import type { Chef, Customer, Emit, Food, GameState, Human, Shift, Turning, Zombie } from './types.ts';
 
 const stoolOf = (seat: number): Point => SEATS[seat]?.stool ?? DOOR;
@@ -78,7 +79,7 @@ function update(shift: Shift, customer: Customer, emit: Emit): Customer | null {
   const { phase } = customer;
   switch (phase.is) {
     case 'arriving':
-      if (walkTo(customer, stoolOf(phase.seat))) customer.phase = { is: 'seated', seat: phase.seat, patience: 1 };
+      if (walkTo(shift, customer, stoolOf(phase.seat))) customer.phase = { is: 'seated', seat: phase.seat, patience: 1 };
       return customer;
     case 'seated':
       phase.patience -= STEP / shift.settings[RULES.patience[customer.kind]];
@@ -91,7 +92,7 @@ function update(shift: Shift, customer: Customer, emit: Emit): Customer | null {
       if (customer.kind === 'zombie') hunt(shift, customer, emit);
       return customer;
     case 'leaving':
-      return walkTo(customer, DOOR) ? null : customer;
+      return walkTo(shift, customer, DOOR) ? null : customer;
   }
 }
 
@@ -103,8 +104,8 @@ function isDazed({ phase }: Zombie): boolean {
 }
 
 /** One step on foot. True on arrival. */
-function walkTo(customer: Customer, goal: Point): boolean {
-  customer.at = walk(customer.at, goal, RULES.walkSpeed * STEP);
+function walkTo(shift: Shift, customer: Customer, goal: Point): boolean {
+  customer.at = planOf(shift).walk(customer.at, goal, RULES.walkSpeed * STEP);
   return customer.at === goal;
 }
 
@@ -135,14 +136,14 @@ function hunt(shift: Shift, zombie: Zombie, emit: Emit): void {
   const pace = shift.settings.zspeed * STEP;
   const bait = baitFor(shift, zombie);
   if (bait) {
-    zombie.at = walk(zombie.at, bait.at, pace);
+    zombie.at = planOf(shift).walk(zombie.at, bait.at, pace);
     if (distance(zombie.at, bait.at) > RULES.eatRange) return;
     eat(shift, { customer: zombie, thrown: false }, emit);
     return discard(shift, bait.food);
   }
   const seated = shift.customers.filter((c) => c.kind === 'human').filter((c) => c.phase.is === 'seated');
   const prey = nearest<Human | Chef>(zombie.at, [shift.chef, ...seated]) ?? shift.chef;
-  zombie.at = walk(zombie.at, prey.at, pace);
+  zombie.at = planOf(shift).walk(zombie.at, prey.at, pace);
   if (distance(zombie.at, prey.at) > RULES.biteRange) return;
   if ('kind' in prey) biteHuman(prey, emit);
   else biteChef(prey, zombie, emit);
@@ -179,8 +180,8 @@ export function spawnCustomers(shift: Shift, emit: Emit): void {
   shift.spawnIn -= STEP;
   if (shift.spawnIn > 0) return;
   const taken = shift.customers.map((c) => ('seat' in c.phase ? c.phase.seat : null));
-  const seat = pick(shift, SEATS.filter((s) => !taken.includes(s.id)));
-  const wants = pick(shift, INGREDIENT_IDS);
+  const seat = pick(shift, SEATS.slice(0, nightOf(shift.night).seats).filter((s) => !taken.includes(s.id)));
+  const wants = pick(shift, menuOf(shift));
   if (!seat || !wants) return; // full house: the next one waits at the door
   shift.spawnIn = nextGap(shift);
   shift.customers.push({

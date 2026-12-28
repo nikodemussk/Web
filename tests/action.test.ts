@@ -8,10 +8,10 @@ type State = Parameters<Edit>[0];
 const RAW = { stage: 'heating', heat: 0 } as const;
 const GOOD = { stage: 'heating', heat: 1.2 } as const;
 const BURNT = { stage: 'heating', heat: 2 } as const;
-const HERE = { x: 0, z: 2.2 };
+const HERE = { x: 0, z: -0.75 };
 const loose = (x: number, id = 1) => ({ id, kind: 'zombie' as const, wants: 'meat' as const, at: { x, z: HERE.z }, phase: { is: 'loose' as const, dazed: 0 } });
 
-/** The chef stands before the island with food in hand, facing `to`. */
+/** The chef stands in the aisle behind the counter with food in hand, facing `to`. */
 const aimAt = (to: { x: number; z: number }, prep: typeof RAW | typeof GOOD | typeof BURNT, edit: Edit = () => {}) => scene((s) => {
   const length = Math.hypot(to.x - HERE.x, to.z - HERE.z);
   s.chef.at = { ...HERE };
@@ -48,7 +48,7 @@ describe('throwing', () => {
       s.chef.at = { x: 0, z: -0.3 };
     }));
     const [food] = state.foods;
-    expect(food?.place.in === 'floor' && food.place.at.z).toBeGreaterThan(-1.3);
+    expect(food?.place.in === 'floor' && food.place.at.z).toBeGreaterThan(-1.8);
   });
 
   it('good food stuns a loose zombie for 2.2 s, bad food sends it home', () => {
@@ -63,10 +63,10 @@ describe('throwing', () => {
 
   it('with bad food and a loose zombie ahead, throwing beats putting the food down', () => {
     const near = (prep: typeof GOOD | typeof BURNT) => intentOf(scene((s: State) => {
-      s.chef.at = { x: 0.2, z: 1.2 };
+      s.chef.at = { x: 1, z: 1.35 };
       s.chef.facing = { x: 1, z: 0 };
       s.foods = [steak({ prep })];
-      s.customers = [{ ...loose(2), at: { x: 2, z: 1.2 } }];
+      s.customers = [{ ...loose(2), at: { x: 2.6, z: 1.35 } }];
     }));
     expect(near(BURNT)).toMatchObject({ do: 'throw', customer: 1 });
     expect(near(GOOD)).toMatchObject({ do: 'put' });

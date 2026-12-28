@@ -28,6 +28,8 @@ const SOUNDS: Readonly<Record<GameEvent['type'], readonly Layer[]>> = {
   staggered: [tone('triangle', [420, 130], { seconds: 0.22, volume: 0.4 }), noise('lowpass', 700, { seconds: 0.1, volume: 0.9 })],
   hordeNear: [noise('lowpass', 130, { seconds: 0.5, volume: 1 }), voice(58, [280, 640, 240], { seconds: 2.4, volume: 0.6 }), tone('sawtooth', [220, 233], { seconds: 1.2, volume: 0.06 })],
   burstIn: [noise('lowpass', 240, { seconds: 0.4, volume: 1 }), noise('bandpass', 1100, { seconds: 0.16, volume: 0.5 }), MOAN],
+  leapt: [noise('bandpass', 700, { seconds: 0.2, volume: 0.8 }), tone('triangle', [240, 620], { seconds: 0.16, volume: 0.14 })],
+  squeaked: [tone('sine', [1900, 3100], { seconds: 0.18, volume: 0.2 }), tone('sine', [2900, 2100], { seconds: 0.4, volume: 0.16 })],
   binned: [noise('lowpass', 300, { seconds: 0.2, volume: 0.6 }), noise('bandpass', 1800, { seconds: 0.25, volume: 0.15 })],
   chopped: [noise('highpass', 2600, { seconds: 0.05, volume: 0.4 }), noise('lowpass', 300, { seconds: 0.08, volume: 0.7 })],
   prepared: [tone('sine', [1320, 1318], { seconds: 0.9, volume: 0.14 }), tone('sine', [2640, 2630], { seconds: 0.5, volume: 0.05 })],

@@ -1,5 +1,5 @@
-import { FURNITURE, type Point } from '../data/kitchen.ts';
-import { foodPosition, qualityOf, stationOf, type GameState, type Quality } from '../game/index.ts';
+import type { Point } from '../data/kitchen.ts';
+import { foodPosition, qualityOf, planOf, stationOf, type GameState, type Quality } from '../game/index.ts';
 import { clamp } from './motion.ts';
 import { createQuads, type Quad } from './quads.ts';
 
@@ -37,13 +37,13 @@ const AROUND: Readonly<Record<Quality, readonly Kind[]>> = {
 };
 
 const TABLE = 0.96;
-const onTable = ({ x, z }: Point): boolean => FURNITURE.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+const onTable = (state: GameState, { x, z }: Point): boolean => planOf(state).furniture.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
 
 function aroundFood(state: GameState): Source[] {
   return state.foods.flatMap((food): Source[] => {
     const { x, z } = foodPosition(state, food);
-    const height = food.place.in === 'hand' ? 1.25 : onTable({ x, z }) ? TABLE : 0.08;
-    const hot = stationOf(food)?.kind === 'stove';
+    const height = food.place.in === 'hand' ? 1.25 : onTable(state, { x, z }) ? TABLE : 0.08;
+    const hot = stationOf(state, food)?.kind === 'stove';
     const kinds: readonly Kind[] = [...AROUND[qualityOf(food)], ...(hot ? (['steam', 'flame'] as const) : [])];
     return kinds.map((kind) => ({ kind, at: { x, y: height, z }, strength: 1, seed: food.id }));
   });

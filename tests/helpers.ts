@@ -1,18 +1,24 @@
 import { PRESETS, type Settings } from '../src/data/difficulty.ts';
-import { SEATS, STATIONS, type Point } from '../src/data/kitchen.ts';
-import { startShift, step, type GameEvent, type GameState, type Input } from '../src/game/index.ts';
+import { SEATS, type Point } from '../src/data/kitchen.ts';
+import { planOf, setUp, startShift, step, type GameEvent, type GameState, type Input } from '../src/game/index.ts';
 
 type Mutable<T> = T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
 type Food = GameState['foods'][number];
 type Customer = GameState['customers'][number];
 
-export const REST: Input = { x: 0, z: 0, action: false };
-export const PRESS: Input = { x: 0, z: 0, action: true };
+/** A night with five seats and three hordes, and everything unlocked that comes before it. */
+const NIGHT = 5;
+export const shiftOf = (seed: number, settings: Settings): GameState =>
+  startShift(seed, setUp({ settings, night: NIGHT, won: NIGHT, spots: {} }));
+
+export const REST: Input = { x: 0, z: 0, action: false, skill: null };
+export const PRESS: Input = { x: 0, z: 0, action: true, skill: null };
 
 /** A calm shift: no random spawns, no poison, no stale stock, unless overridden. */
 export function scene(edit: (s: Mutable<GameState>) => void = () => {}, settings: Partial<Settings> = {}): GameState {
   const calm = { ...PRESETS.Normal, poison: 0, rotten: 0, horde: 0, ...settings };
-  const state = structuredClone(startShift(1, calm)) as Mutable<GameState>;
+  const state = structuredClone(shiftOf(1, calm)) as Mutable<GameState>;
+  state.settings = calm; // as set here, not as the night bends it
   state.spawnIn = 1e9;
   edit(state);
   return state;
@@ -32,6 +38,8 @@ export function press(state: GameState) {
   const down = step(state, PRESS);
   return { ...step(down.state, REST), events: down.events, types: down.events.map((e) => e.type) };
 }
+
+export const { stations: STATIONS, furniture: FURNITURE, standable, nextStop } = planOf(shiftOf(1, PRESETS.Normal));
 
 export function stationAt(id: string): Point {
   const station = STATIONS.find((s) => s.id === id);

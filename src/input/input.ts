@@ -1,3 +1,4 @@
+import type { SkillId } from '../data/skills.ts';
 import type { Input } from '../game/index.ts';
 
 const KEYS: Readonly<Record<string, { readonly x?: number; readonly z?: number; readonly action?: true }>> = {
@@ -5,17 +6,22 @@ const KEYS: Readonly<Record<string, { readonly x?: number; readonly z?: number; 
   ArrowUp: { z: -1 }, KeyW: { z: -1 }, ArrowDown: { z: 1 }, KeyS: { z: 1 },
   Space: { action: true }, KeyE: { action: true },
 };
+const SKILL_KEYS: Readonly<Record<string, SkillId>> = { ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'squeak' };
 const STICK_PIXELS = 60;
 const unit = (v: number): number => Math.max(-1, Math.min(1, v));
 
-function createKeyboard(tap: () => void, pause: () => void): () => Input {
+interface Taps { readonly act: () => void; readonly pause: () => void; readonly use: (skill: SkillId) => void }
+
+function createKeyboard({ act, pause, use }: Taps): () => Omit<Input, 'skill'> {
   const down = new Set<string>();
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && !e.repeat) pause();
+    const skill = SKILL_KEYS[e.code];
+    if (skill && !e.repeat) use(skill);
     if (e.target instanceof HTMLInputElement || !KEYS[e.code]) return;
     if (!(e.target instanceof HTMLButtonElement)) e.preventDefault(); // arrows and Space must not scroll
     down.add(e.code);
-    if (KEYS[e.code]?.action && !e.repeat) tap();
+    if (KEYS[e.code]?.action && !e.repeat) act();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
   addEventListener('blur', () => down.clear());
@@ -46,19 +52,29 @@ function createTouch(surface: HTMLElement, tap: () => void): () => { x: number; 
   return () => stick ?? { x: 0, z: 0 };
 }
 
-export function createInput(surface: HTMLElement, pause: () => void): { sample(): Input } {
+interface PlayerInput {
+  /** What is pressed now. Call it once per step. */
+  readonly sample: () => Input;
+  /** For the skill buttons on the screen. */
+  readonly use: (skill: SkillId) => void;
+}
+
+export function createInput(surface: HTMLElement, pause: () => void): PlayerInput {
   /** Keeps a tap that began and ended between two steps. */
   let tapped = false;
-  const tap = (): void => void (tapped = true);
-  const keyboard = createKeyboard(tap, pause);
-  const touch = createTouch(surface, tap);
+  let skill: SkillId | null = null;
+  const act = (): void => void (tapped = true);
+  const use = (wanted: SkillId): void => void (skill = wanted);
+  const keyboard = createKeyboard({ act, pause, use });
+  const touch = createTouch(surface, act);
   return {
+    use,
     sample() {
       const keys = keyboard();
       const stick = touch();
-      const action = tapped || keys.action;
-      tapped = false;
-      return { x: unit(keys.x + stick.x), z: unit(keys.z + stick.z), action };
+      const pressed = { x: unit(keys.x + stick.x), z: unit(keys.z + stick.z), action: tapped || keys.action, skill };
+      [tapped, skill] = [false, null];
+      return pressed;
     },
   };
 }

@@ -1,40 +1,62 @@
 import type { Settings } from '../data/difficulty.ts';
+import { NIGHTS } from '../data/nights.ts';
 import { STEPS_PER_SECOND } from '../data/rules.ts';
-import { retune, startShift, step, type GameEvent, type GameState, type Input } from '../game/index.ts';
+import {
+  goalsOf, retune, setUp, spotsOf, startShift, step, type GameEvent, type GameState, type Input, type Spots,
+} from '../game/index.ts';
+import { EMPTY_HAND, moveHand, type Hand, type HandMove } from './build.ts';
 import { noticeFor } from './notices.ts';
+import { isOpenNight, nextNight, wonNights, withRecord, type NightRecord } from './progress.ts';
 
-type Phase = 'menu' | 'playing' | 'paused' | 'over';
+export type { Aim, Hand, HandMove } from './build.ts';
+export { isOpenNight, newsAfter, nextNight, wonNights, type NightRecord } from './progress.ts';
+
+/** `kitchen` is where the player moves the furniture. */
+type Phase = 'menu' | 'kitchen' | 'playing' | 'paused' | 'over';
 
 /** What the browser remembers between visits. */
 export interface Save {
   readonly settings: Settings;
-  readonly best: number;
+  /** The best of every night played so far. */
+  readonly records: readonly NightRecord[];
+  readonly spots: Spots;
   readonly muted: boolean;
 }
 
 interface Notice { readonly text: string; readonly until: number }
+/** How the last night ended. */
+interface Outcome { readonly stars: number; readonly isBest: boolean; readonly wonBefore: number }
 
 /** Everything about this visit: which screen is up, the shift in play and what is remembered. */
 export interface Session {
   readonly phase: Phase;
+  /** The night that is chosen or in play. */
+  readonly night: number;
   /** The last two states, so the view can draw in between. */
   readonly prev: GameState;
   readonly next: GameState;
   readonly save: Save;
-  readonly newBest: boolean;
+  readonly hand: Hand;
+  readonly outcome: Outcome | null;
   readonly notice: Notice | null;
 }
 
 const NOTICE_SECONDS = 4;
-const TOGGLED: Readonly<Record<Phase, Phase>> = { menu: 'menu', playing: 'paused', paused: 'playing', over: 'over' };
+const TOGGLED: Readonly<Record<Phase, Phase>> =
+  { menu: 'menu', kitchen: 'kitchen', playing: 'paused', paused: 'playing', over: 'over' };
 
-function open(phase: Phase, save: Save, seed: number): Session {
-  const state = startShift(seed, save.settings);
-  return { phase, prev: state, next: state, save, newBest: false, notice: null };
+function open(phase: Phase, { save, night }: Pick<Session, 'save' | 'night'>, seed: number): Session {
+  const { settings, spots, records } = save;
+  const state = startShift(seed, setUp({ settings, spots, night, won: wonNights(records) }));
+  return { phase, night, prev: state, next: state, save, hand: EMPTY_HAND, outcome: null, notice: null };
 }
 
-export const openMenu = (save: Save, seed: number): Session => open('menu', save, seed);
-export const startPlaying = ({ save }: Session, seed: number): Session => open('playing', save, seed);
+export const openMenu = (save: Save, seed: number): Session => open('menu', { save, night: nextNight(save.records) }, seed);
+export const backToMenu = (session: Session, seed: number): Session => open('menu', session, seed);
+export const startPlaying = (session: Session, seed: number): Session => open('playing', session, seed);
+/** Closed nights cannot be chosen. */
+export const chooseNight = (session: Session, night: number): Session =>
+  isOpenNight(session.save.records, night) ? { ...session, night } : session;
 export const togglePause = (session: Session): Session => ({ ...session, phase: TOGGLED[session.phase] });
 export const toggleMute = (session: Session): Session =>
   ({ ...session, save: { ...session.save, muted: !session.save.muted } });
@@ -52,11 +74,30 @@ export function tune(session: Session, settings: Settings): Session {
   return { ...session, save, prev: next, next };
 }
 
+/** The night after a won one, or the same again. */
+export const followingNight = ({ night, outcome }: Session): number =>
+  outcome && outcome.stars > 0 ? Math.min(NIGHTS.length - 1, night + 1) : night;
+
+/** Closes the diner so the player can move things. Uses the seed of the last shift: nobody comes in anyway. */
+export const openKitchen = (session: Session): Session =>
+  open('kitchen', { save: session.save, night: followingNight(session) }, session.next.rng);
+export const resetKitchen = (session: Session): Session => openKitchen({ ...session, save: { ...session.save, spots: {} } });
+
+export function rearrange(session: Session, move: HandMove): Session {
+  if (session.phase !== 'kitchen') return session;
+  const { layout } = session.next;
+  const bench = moveHand({ hand: session.hand, layout }, move);
+  if (bench.layout === layout) return { ...session, hand: bench.hand };
+  const save = { ...session.save, spots: { ...session.save.spots, ...spotsOf(bench.layout) } };
+  return { ...openKitchen({ ...session, save }), hand: bench.hand };
+}
+
 /** Plays one step. The events are what the player should hear: none from behind the menu. */
 export function advance(session: Session, input: Input): { session: Session; events: readonly GameEvent[] } {
   switch (session.phase) {
     case 'menu': return { session: demoStep(session, input), events: [] };
     case 'playing': return playStep(session, input);
+    case 'kitchen':
     case 'paused':
     case 'over': return { session, events: [] };
   }
@@ -64,7 +105,7 @@ export function advance(session: Session, input: Input): { session: Session; eve
 
 function demoStep(session: Session, input: Input): Session {
   const { state } = step(session.next, input);
-  if (state.result) return openMenu(session.save, state.rng);
+  if (state.result) return backToMenu(session, state.rng);
   return { ...session, prev: session.next, next: state };
 }
 
@@ -80,9 +121,13 @@ function latestNotice({ notice }: Session, { tick }: GameState, events: readonly
   return notice && tick < notice.until ? notice : null;
 }
 
+/** Only a survived night counts. */
 function finish(session: Session): Session {
-  const { coins } = session.next.score;
-  const newBest = coins > session.save.best;
-  const save = newBest ? { ...session.save, best: coins } : session.save;
-  return { ...session, phase: 'over', newBest, save };
+  const { save, night, next: { result, score: { coins } } } = session;
+  const wonBefore = wonNights(save.records);
+  if (result !== 'survived') return { ...session, phase: 'over', outcome: { stars: 0, isBest: false, wonBefore } };
+  const stars = goalsOf(night, save.settings).filter((goal) => coins >= goal).length;
+  const isBest = coins > (save.records[night]?.coins ?? 0);
+  const records = withRecord(save.records, night, { stars, coins });
+  return { ...session, phase: 'over', outcome: { stars, isBest, wonBefore }, save: { ...save, records } };
 }

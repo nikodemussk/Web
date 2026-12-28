@@ -25,7 +25,7 @@ function openDesk(): Desk {
   return { ctx, master, noise, sizzle, music: createMusic({ target: band, noise }) };
 }
 
-const pansInUse = (state: GameState): number => state.foods.filter((f) => stationOf(f)?.kind === 'stove').length;
+const pansInUse = (state: GameState): number => state.foods.filter((f) => stationOf(state, f)?.kind === 'stove').length;
 
 const TEMPO = { start: 104, end: 138, attack: 26 };
 /** Faster towards the end of the shift, and wild while zombies attack. */

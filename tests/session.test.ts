@@ -4,7 +4,7 @@ import { PRESETS } from '../src/data/difficulty.ts';
 import { advance, isRunning, openMenu, pause, startPlaying, toggleMute, togglePause, tune, type Save, type Session } from '../src/session/index.ts';
 import { guest, scene } from './helpers.ts';
 
-const SAVE: Save = { settings: PRESETS.Normal, best: 10, muted: false };
+const SAVE: Save = { settings: PRESETS.Normal, records: [{ stars: 0, coins: 10 }], spots: {}, muted: false };
 const playing = (): Session => startPlaying(openMenu(SAVE, 1), 2);
 const withState = (next: Session['next'], save = SAVE): Session => ({ ...playing(), prev: next, next, save });
 
@@ -27,7 +27,7 @@ describe('the menu', () => {
     const reopened = runFor(later.session, 60 * 40, BOTS.cook).session;
     expect(reopened.phase).toBe('menu');
     expect(reopened.next.tick).toBeLessThan(60 * 11);
-    expect(reopened.save.best).toBe(10);
+    expect(reopened.save).toEqual(later.session.save);
   });
 });
 
@@ -54,22 +54,22 @@ describe('the end of a shift', () => {
   })), 1).session;
 
   it('remembers a better score and says so', () => {
-    expect(ending(11)).toMatchObject({ phase: 'over', newBest: true, save: { best: 11 } });
-    expect(ending(10)).toMatchObject({ phase: 'over', newBest: false, save: { best: 10 } });
+    expect(ending(11)).toMatchObject({ phase: 'over', outcome: { isBest: true }, save: { records: [{ stars: 0, coins: 11 }] } });
+    expect(ending(10)).toMatchObject({ phase: 'over', outcome: { isBest: false }, save: SAVE });
   });
 
   it('keeps the result on screen until the player starts again', () => {
     const over = ending(11);
     expect(togglePause(over).phase).toBe('over');
     expect(tune(over, PRESETS.Chill).next).toBe(over.next);
-    expect(startPlaying(tune(over, PRESETS.Chill), 5)).toMatchObject({ phase: 'playing', newBest: false, next: { tick: 0, settings: PRESETS.Chill } });
+    expect(startPlaying(tune(over, PRESETS.Chill), 5)).toMatchObject({ phase: 'playing', outcome: null, next: { tick: 0 }, save: { settings: PRESETS.Chill } });
   });
 });
 
 describe('choices', () => {
   it('a slider changes the running shift and is remembered', () => {
     const tuned = tune(playing(), PRESETS.Nightmare);
-    expect(tuned).toMatchObject({ save: { settings: PRESETS.Nightmare }, next: { settings: PRESETS.Nightmare } });
+    expect(tuned).toMatchObject({ save: { settings: PRESETS.Nightmare }, next: { settings: { cook: PRESETS.Nightmare.cook } } });
   });
 
   it('sound can be turned off and on', () => {

@@ -4,7 +4,9 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { Group, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DOOR, ROOM, SEATS, STATIONS, type Point } from '../src/data/kitchen.ts';
+import { idsOf } from '../src/data/ids.ts';
+import { ITEMS } from '../src/data/items.ts';
+import { GRID, tileCentre, DOOR, ROOM, SEATS, type Point } from '../src/data/kitchen.ts';
 import { RULES } from '../src/data/rules.ts';
 import { badgesOf } from '../src/view/badges.ts';
 import { frameRoom } from '../src/view/camera.ts';
@@ -28,12 +30,12 @@ describe('the baked models', () => {
   });
   const nodesOf = (file: string) => new Map(files.get(`${file}.glb`)?.getRoot().listNodes().map((node) => [node.getName(), node]));
 
-  it('have every station and the door exactly where the rules have them', () => {
+  it('have a unit for every item, around its own middle, and the door where the rules have it', () => {
     const nodes = nodesOf('kitchen');
-    for (const { id, at } of STATIONS) {
-      const [x = NaN, height = NaN, z = NaN] = nodes.get(`station:${id}`)?.getWorldTranslation() ?? [];
-      expect(Math.hypot(x - at.x, z - at.z), id).toBeLessThan(0.06);
-      expect(height, id).toBeGreaterThan(0.7);
+    for (const item of idsOf(ITEMS)) {
+      const [x = NaN, , z = NaN] = nodes.get(`unit:${item}`)?.getWorldTranslation() ?? [];
+      expect([x, z], item).toEqual([0, 0]);
+      expect(nodes.get(`top:${item}`)?.getTranslation()[1], item).toBeGreaterThan(0.7);
     }
     const [left = NaN] = nodes.get('door:left')?.getWorldTranslation() ?? [];
     const [right = NaN] = nodes.get('door:right')?.getWorldTranslation() ?? [];
@@ -63,15 +65,21 @@ describe('the baked models', () => {
 });
 
 describe('the camera', () => {
-  const places = [
-    ...STATIONS.map(({ id, at }) => [id, new Vector3(at.x, 0.95, at.z)] as const),
+  const corners = [0, GRID.cols - 1].flatMap((col) => [GRID.firstFreeRow, GRID.rows - 1].map((row) => tileCentre({ col, row })));
+  const tables = corners.map(({ x, z }) => [`table at ${x},${z}`, new Vector3(x, 0.95, z)] as const);
+  const guests = [
     ...SEATS.flatMap(({ id, stool, pass }) => [[`head ${id}`, new Vector3(stool.x, HEADS, stool.z)], [`pass ${id}`, new Vector3(pass.x, 0.95, pass.z)]] as const),
     ['order', new Vector3(SEATS.at(-1)?.stool.x, 2.6, SEATS.at(-1)?.stool.z)] as const,
-    ['front', new Vector3(0, 0, 2.6)] as const,
+    ['front', new Vector3(0, 0, 2.9)] as const,
   ];
 
-  it.each([['wide', 16 / 9], ['square', 1], ['phone upright', 390 / 844], ['phone on its side', 844 / 390]])('shows the whole kitchen on a %s screen', (_, aspect) => {
-    const { fov, pitch, distance, target } = frameRoom(aspect);
+  it.each([
+    ['wide', 16 / 9, 'play', [...tables, ...guests]], ['phone on its side', 844 / 390, 'play', [...tables, ...guests]],
+    /* An upright phone follows the chef. Every order must show while the chef is in the middle. */
+    ['phone upright', 390 / 844, 'play', guests],
+    ['wide', 16 / 9, 'overview', tables], ['square', 1, 'overview', tables], ['phone upright', 390 / 844, 'overview', tables],
+  ] as const)('on a %s screen (%f) the %s view shows what it must', (_, aspect, shot, places) => {
+    const { fov, pitch, distance, target } = frameRoom(aspect, shot);
     const camera = new PerspectiveCamera(fov, aspect, 0.1, 100);
     camera.position.set(0, target.y + Math.sin(pitch) * distance, target.z + Math.cos(pitch) * distance);
     camera.lookAt(0, target.y, target.z);
@@ -95,7 +103,7 @@ describe('the signs', () => {
   it.each([[0.5, 'cooking'], [1.1, 'ready'], [1.7, 'burning']] as const)('at heat %f the stove says %s', (heat, tone) => {
     const on = (id: string) => scene((s) => (s.foods = [steak({ place: { in: 'station', id }, prep: { stage: 'heating', heat } })]));
     expect(badgesOf(on('stove-1'))).toMatchObject([{ tone, urgent: tone === 'burning' }]);
-    expect(badgesOf(on('counter-1'))).toEqual([]);
+    expect(badgesOf(on('table-1'))).toEqual([]);
   });
 
   it('count chops, and stop when food is burnt or sliced', () => {
@@ -139,7 +147,7 @@ describe('someone who comes in', () => {
     expect(way[0]?.at.x).toBeGreaterThan(DOOR.x + 0.8);
     const inWall = way.filter(({ at }) => Math.abs(at.z - ROOM.z0) < 0.25);
     expect(inWall.every(({ at }) => Math.abs(at.x - DOOR.x) < 0.1)).toBe(true);
-    expect(way.filter(({ isLate }) => isLate).length * STEP).toBeLessThan(1.6);
+    expect(way.filter(({ isLate }) => isLate).length * STEP).toBeLessThan(1.8);
     const end = way.at(-1);
     expect(end?.isLate).toBe(false);
     expect(end?.at.x).toBeCloseTo(stool.x);

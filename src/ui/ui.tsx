@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { Hud } from './hud.tsx';
+import { KitchenBar } from './kitchen.tsx';
 import { Menu } from './menu.tsx';
 import type { UiActions, UiModel } from './model.ts';
 import './ui.css';
@@ -19,6 +20,7 @@ function Screen({ model, actions }: { model: UiModel; actions: UiActions }) {
       return (
         <>
           {model.session.phase === 'playing' && <Hud session={model.session} actions={actions} />}
+          {model.session.phase === 'kitchen' && <KitchenBar session={model.session} actions={actions} />}
           <Menu session={model.session} fps={model.fps} actions={actions} />
         </>
       );

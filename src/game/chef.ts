@@ -1,26 +1,31 @@
-import { STATIONS, type Point } from '../data/kitchen.ts';
+import type { Point } from '../data/kitchen.ts';
 import { RULES, STEP } from '../data/rules.ts';
 import { feed, servingPoint } from './customers.ts';
 import { accepts, chop, discard, foodPosition, stationOf, takeFromCrate } from './food.ts';
-import { distance, nearest, standable } from './space.ts';
+import { planOf } from './plan.ts';
+import { distance, nearest } from './space.ts';
+import { SKILL_POWER } from '../data/skills.ts';
 import { isSelfDefence, throwFood, throwFrom } from './throw.ts';
 import type { Emit, GameState, Input, Intent, Shift } from './types.ts';
 
 type Food = GameState['foods'][number];
 const FULL_WOBBLE = 100;
 
-export function moveChef({ chef, settings }: Shift, input: Input): void {
+export function moveChef(shift: Shift, input: Input): void {
+  const { chef, settings } = shift;
   const { steady, wobbly } = RULES.lag;
   const lag = steady + (wobbly - steady) * (settings.wobble / FULL_WOBBLE);
   const follow = STEP / (STEP + lag);
   const pull = distance(input, { x: 0, z: 0 });
   const speed = RULES.chefSpeed / Math.max(1, pull);
-  const vx = chef.velocity.x + (input.x * speed - chef.velocity.x) * follow;
-  const vz = chef.velocity.z + (input.z * speed - chef.velocity.z) * follow;
+  const leaping = chef.leap > 0;
+  const vx = leaping ? chef.facing.x * SKILL_POWER.dashSpeed : chef.velocity.x + (input.x * speed - chef.velocity.x) * follow;
+  const vz = leaping ? chef.facing.z * SKILL_POWER.dashSpeed : chef.velocity.z + (input.z * speed - chef.velocity.z) * follow;
   const from = chef.at;
-  chef.at = standable({ x: from.x + vx * STEP, z: from.z + vz * STEP });
+  chef.at = planOf(shift).standable({ x: from.x + vx * STEP, z: from.z + vz * STEP });
   chef.velocity = { x: (chef.at.x - from.x) / STEP, z: (chef.at.z - from.z) / STEP };
   if (pull > 0) chef.facing = { x: input.x / pull, z: input.z / pull };
+  chef.leap = Math.max(0, chef.leap - STEP);
   chef.safeFor = Math.max(0, chef.safeFor - STEP);
 }
 
@@ -30,17 +35,17 @@ function withFood(state: GameState, held: Food): Intent[] {
     const at = servingPoint(c);
     return at ? [{ do: 'serve', at, food, customer: c.id }] : [];
   });
-  const spots = STATIONS.filter((s) => accepts(state, s, held)).map((s): Intent =>
+  const spots = planOf(state).stations.filter((s) => accepts(state, s, held)).map((s): Intent =>
     s.kind === 'bin' ? { do: 'bin', at: s.at, food } : { do: 'put', at: s.at, food, to: { in: 'station', id: s.id } });
   return [...guests, ...spots];
 }
 
 function emptyHanded(state: GameState): Intent[] {
-  const crates = STATIONS.flatMap((s): Intent[] =>
+  const crates = planOf(state).stations.flatMap((s): Intent[] =>
     s.kind === 'crate' ? [{ do: 'grab', at: s.at, ingredient: s.ingredient }] : []);
   const foods = state.foods.filter((f) => f.place.in !== 'air').map((f): Intent => {
     const at = foodPosition(state, f);
-    const choppable = f.prep.stage === 'whole' && stationOf(f)?.kind === 'board';
+    const choppable = f.prep.stage === 'whole' && stationOf(state, f)?.kind === 'board';
     return choppable ? { do: 'chop', at, food: f.id } : { do: 'take', at, food: f.id, to: { in: 'hand' } };
   });
   return [...crates, ...foods];

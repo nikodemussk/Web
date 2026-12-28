@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { STATIONS } from '../src/data/kitchen.ts';
-import { distance, intentOf, nextStop, standable, startShift, step } from '../src/game/index.ts';
+import { } from '../src/data/kitchen.ts';
+import { distance, intentOf, step } from '../src/game/index.ts';
 import { PRESETS } from '../src/data/difficulty.ts';
-import { chefBy, guest, pass, press, REST, run, scene, stationAt, steak } from './helpers.ts';
+import { REST, STATIONS, chefBy, guest, nextStop, pass, press, run, scene, shiftOf, standable, stationAt, steak } from './helpers.ts';
 
 describe('which spot the button picks', () => {
   it('nothing in reach does nothing, and with food in hand it tosses the food 2.2 m ahead', () => {
@@ -22,11 +22,11 @@ describe('which spot the button picks', () => {
 
   it('counts reach from a point in front of the chef, so turning round changes the target', () => {
     const facing = (z: number) => scene((s) => {
-      s.chef.at = { x: 0.2, z: -0.55 };
+      s.chef.at = { x: 2.8, z: 0 };
       s.chef.facing = { x: 0, z };
       s.foods = [
-        steak({ id: 1, place: { in: 'station', id: 'counter-2' } }),
-        steak({ id: 2, place: { in: 'floor', at: { x: 0.2, z: -1.1 } } }),
+        steak({ id: 1, place: { in: 'station', id: 'table-2' } }),
+        steak({ id: 2, place: { in: 'floor', at: { x: 2.8, z: -0.55 } } }),
       ];
     });
     expect(intentOf(facing(1))).toMatchObject({ do: 'take', food: 1 });
@@ -126,17 +126,17 @@ describe('zombies on the loose', () => {
 });
 
 describe('walking', () => {
-  it('pushes a body out of the nearest side of the island and back inside the room', () => {
+  it('pushes a body out of the nearest side of a row of stoves and back inside the room', () => {
     const near = (x: number, z: number) => standable({ x, z });
-    expect(near(-1.4, 0.5)).toEqual({ x: -1.57, z: 0.5 });
-    expect(near(1.4, 0.5)).toEqual({ x: 1.57, z: 0.5 });
-    expect(near(0, 0.1).z).toBeCloseTo(-0.06);
-    expect(near(0, 0.9).z).toBeCloseTo(1.13);
-    expect(near(9, -9).x).toBeCloseTo(2.93);
-    expect(near(9, -9).z).toBeCloseTo(-2.53);
+    expect(near(-2.3, 0.65).x).toBeCloseTo(-2.72);
+    expect(near(-0.4, 0.65).x).toBeCloseTo(-0.08);
+    expect(near(-1.4, 0.4).z).toBeCloseTo(0.03);
+    expect(near(-1.4, 0.95).z).toBeCloseTo(1.27);
+    expect(near(9, -9).x).toBeCloseTo(4.28);
+    expect(near(9, -9).z).toBeCloseTo(-3.03);
   });
 
-  it('takes the shorter way round the island', () => {
+  it('takes the shorter way round a row', () => {
     const length = (from: { x: number; z: number }, to: { x: number; z: number }): number => {
       let [here, total] = [from, 0];
       for (let hops = 0; hops < 10 && here !== to; hops++) {
@@ -152,7 +152,7 @@ describe('walking', () => {
   });
 
   it('customers take a free seat each and nobody shares one', () => {
-    let state = startShift(3, { ...PRESETS.Normal, spawn: 3, zombie: 10, patience: 70 });
+    let state = shiftOf(3, { ...PRESETS.Normal, spawn: 3, zombie: 10, patience: 70 });
     let fullest = 0;
     for (let i = 0; i < 1500; i++) {
       state = step(state, REST).state;
@@ -160,7 +160,7 @@ describe('walking', () => {
       expect(new Set(seats).size).toBe(seats.length);
       fullest = Math.max(fullest, seats.length);
     }
-    expect(fullest).toBe(4);
+    expect(fullest).toBe(5);
   });
 
   it('the kitchen has a crate per ingredient, and every station a unique id', () => {

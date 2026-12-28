@@ -8,14 +8,18 @@ const marker = ({ name, at }) => { const o = new THREE.Object3D(); o.name = name
 const MAKERS = {
   async kitchen(data) {
     const { kitchen } = await import('./kitchen.js');
-    const { root, spots, doors } = kitchen(data);
+    const { root, doors, units } = kitchen(data);
     const model = packStill('kitchen', root, 0.0012);
     for (const { name, at, root: leaf } of doors) {
       const door = marker({ name, at });
       door.add(packStill(name, leaf, 0.0012));
       model.add(door);
     }
-    model.add(...spots.map(marker));
+    for (const { name, top, root: thing } of units) {
+      const unit = marker({ name, at: [0, 0, 0] });
+      unit.add(packStill(name.replace('unit', 'thing'), thing, 0.0012), marker({ name: `top:${name.slice('unit:'.length)}`, at: [0, top, 0] }));
+      model.add(unit);
+    }
     return model;
   },
   async food() {

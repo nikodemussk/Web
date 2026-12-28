@@ -9,10 +9,17 @@ const DEGREES = Math.PI / 180;
 const LANDSCAPE = { fov: 30, pitch: 47 * DEGREES };
 const PORTRAIT = { fov: 30, pitch: 57 * DEGREES };
 
-/** What must stay on screen: every station, the front of the floor, and the orders above the guests. */
-const CORNERS = [ROOM.x0, ROOM.x1].flatMap((x) => [
-  { x: x * 0.84, y: 0, z: ROOM.z1 - 0.1 }, { x, y: 0.95, z: 1.9 }, { x, y: 0, z: ROOM.z0 }, { x: x * 0.8, y: 2.75, z: ROOM.z0 + 0.4 },
-]);
+/** The whole room from higher up, for moving furniture. */
+const OVERVIEW_PITCH = 62 * DEGREES;
+/** An upright screen shows this share of the width and follows the chef. The whole room would be too small to read. */
+const PORTRAIT_WIDTH = 0.88;
+
+/** What must stay on screen: the front of the floor, the tables at its sides, and the orders above the guests. */
+const CORNERS = [
+  { x: ROOM.x1 * 0.9, y: 0, z: ROOM.z1 - 0.1 }, { x: ROOM.x1, y: 0.95, z: 2.2 }, { x: ROOM.x1, y: 0, z: ROOM.z0 }, { x: ROOM.x1 * 0.85, y: 2.75, z: ROOM.z0 + 0.5 },
+];
+/** Moving furniture needs the whole floor. The wall behind the guests may hide under the bar on the screen. */
+const OVERVIEW_CORNERS = [{ x: ROOM.x1, y: 0, z: ROOM.z1 + 0.15 }, { x: ROOM.x1, y: 0.95, z: 2.75 }, { x: ROOM.x1, y: 1.5, z: ROOM.z0 }];
 /** Each round brings distance and middle closer to the final pair. */
 const ROUNDS = 30;
 
@@ -30,14 +37,20 @@ function middleOf(corners: readonly Seen[], distance: number): number {
   return low;
 }
 
+type Shot = 'play' | 'overview';
+/** 0 for a wide screen, 1 for a phone held upright. */
+const tallness = (aspect: number): number => clamp((1.3 - aspect) / 0.6);
+
 /** The nearest camera that still shows every corner. */
-export function frameRoom(aspect: number): Framing {
-  const tall = clamp((1.3 - aspect) / 0.6);
+export function frameRoom(aspect: number, shot: Shot): Framing {
+  const tall = tallness(aspect);
+  const isOverview = shot === 'overview';
   const fov = mix(LANDSCAPE.fov, PORTRAIT.fov, tall);
-  const pitch = mix(LANDSCAPE.pitch, PORTRAIT.pitch, tall);
+  const pitch = isOverview ? OVERVIEW_PITCH : mix(LANDSCAPE.pitch, PORTRAIT.pitch, tall);
+  const width = isOverview ? 1 : mix(1, PORTRAIT_WIDTH, tall);
   const half = Math.tan((fov / 2) * DEGREES);
   const up = { y: Math.cos(pitch), z: -Math.sin(pitch) };
-  const corners = CORNERS.map(({ x, y, z }): Seen => ({ right: Math.abs(x) / aspect, up: y * up.y + z * up.z, near: y * -up.z + z * up.y }));
+  const corners = (isOverview ? OVERVIEW_CORNERS : CORNERS).map(({ x, y, z }): Seen => ({ right: (x * width) / aspect, up: y * up.y + z * up.z, near: y * -up.z + z * up.y }));
   let distance = 20;
   let middle = 0;
   for (let i = 0; i < ROUNDS; i++) {
@@ -48,19 +61,25 @@ export function frameRoom(aspect: number): Framing {
 }
 
 const LAG = 2.2;
+/** How fast the view rises to the overview and comes back. */
+const RISE = 6;
 /** Metres the picture jumps at the hardest hit, and how fast it calms down. */
 const JOLT = 0.09;
 const SETTLE = 5;
 /** The view moves this share of the chef's way, so the room never leaves the screen by much. */
 const SHARE = { x: 0.07, z: 0.05 };
+/** On an upright screen it moves this much, so the chef at a wall still sees the wall. */
+const PORTRAIT_SHARE = 0.18;
 
 /** Whom the view follows. */
-export interface Subject { readonly at: Point }
+export interface Subject { readonly at: Point; readonly isOverview: boolean }
 
 /** A fixed angle on the kitchen that leans softly towards the chef. */
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(LANDSCAPE.fov, 1, 1, 60);
-  let framing = frameRoom(1);
+  let [play, overview] = [frameRoom(1, 'play'), frameRoom(1, 'overview')];
+  let shareX: number = SHARE.x;
+  let height = 0;
   const lean = { x: 0, z: 0 };
   let shake = 0;
   return {
@@ -69,17 +88,21 @@ export function createCamera() {
       shake = Math.max(shake, strength);
     },
     resize(aspect: number): void {
-      framing = frameRoom(aspect);
+      [play, overview] = [frameRoom(aspect, 'play'), frameRoom(aspect, 'overview')];
+      shareX = mix(SHARE.x, PORTRAIT_SHARE, tallness(aspect));
       camera.aspect = aspect;
-      camera.fov = framing.fov;
+      camera.fov = play.fov;
       camera.updateProjectionMatrix();
     },
-    follow({ at }: Subject, now: Moment): void {
+    follow({ at, isOverview }: Subject, now: Moment): void {
       const share = follow(LAG, now);
-      lean.x = mix(lean.x, at.x * SHARE.x, share);
-      lean.z = mix(lean.z, at.z * SHARE.z, share);
+      lean.x = mix(lean.x, isOverview ? 0 : at.x * shareX, share);
+      lean.z = mix(lean.z, isOverview ? 0 : at.z * SHARE.z, share);
       shake = mix(shake, 0, follow(SETTLE, now));
-      const { distance, pitch, target } = framing;
+      height = mix(height, isOverview ? 1 : 0, follow(RISE, now));
+      const between = (of: (framing: Framing) => number): number => mix(of(play), of(overview), height);
+      const [distance, pitch] = [between((f) => f.distance), between((f) => f.pitch)];
+      const target = { y: between((f) => f.target.y), z: between((f) => f.target.z) };
       const jolt = Math.sin(now.time * 71) * JOLT * shake;
       const bounce = Math.sin(now.time * 53 + 1) * JOLT * shake;
       camera.position.set(lean.x + jolt, target.y + bounce + Math.sin(pitch) * distance, target.z + lean.z + Math.cos(pitch) * distance);

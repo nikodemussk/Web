@@ -1,12 +1,14 @@
 import type { Settings } from '../data/difficulty.ts';
 import type { IngredientId } from '../data/ingredients.ts';
 import type { Point } from '../data/kitchen.ts';
+import type { SkillId } from '../data/skills.ts';
+import type { Layout } from './layout.ts';
 
 export type Quality = 'raw' | 'good' | 'burnt' | 'rotten' | 'poisonous';
 export type Result = 'survived' | 'eaten' | 'closed';
 
 /** What the player does in one step. `x` and `z` are -1..1, `action` is true while the button is down. */
-export interface Input { readonly x: number; readonly z: number; readonly action: boolean }
+export interface Input { readonly x: number; readonly z: number; readonly action: boolean; readonly skill: SkillId | null }
 
 /** Where a dish is. It is always in exactly one place. */
 type Place =
@@ -41,6 +43,8 @@ export interface Chef {
   pressing: boolean;
   /** Seconds left in which no zombie can bite. */
   safeFor: number;
+  /** Seconds left of a leap. */
+  leap: number;
 }
 
 type Arriving = { is: 'arriving'; seat: number };
@@ -63,7 +67,13 @@ interface Horde { wave: number; waiting: number; next: number }
 
 /** The whole shift as plain data. Only the rules in this folder see the writable form. */
 export interface Shift {
+  /** Already bent by the night and the skills. */
   settings: Settings;
+  night: number;
+  readonly layout: Layout;
+  readonly skills: readonly SkillId[];
+  /** Seconds until each skill can be used again. */
+  rest: Record<SkillId, number>;
   tick: number;
   rng: number;
   nextId: number;
@@ -84,7 +94,7 @@ export type GameState = DeepReadonly<Shift>;
 export type GameEvent = { readonly at: Point } & (
   | { readonly type: 'grabbed' | 'placed' | 'thrown' | 'landed' | 'binned' | 'chopped' }
   | { readonly type: 'prepared' | 'spoiled'; readonly quality: Quality }
-  | { readonly type: 'arrived' | 'sickened' | 'turned' | 'stormedOut' | 'brokeLoose' | 'staggered' | 'hordeNear' | 'burstIn' }
+  | { readonly type: 'arrived' | 'sickened' | 'turned' | 'stormedOut' | 'brokeLoose' | 'staggered' | 'hordeNear' | 'burstIn' | 'leapt' | 'squeaked' }
   | { readonly type: 'fed' | 'calmed'; readonly coins: number; readonly streak: number; readonly thrown: boolean }
   | { readonly type: 'refused'; readonly reason: 'raw' | 'wrong dish' | 'too fresh' }
   | { readonly type: 'bitten'; readonly victim: 'chef' | 'human' }

@@ -13,6 +13,7 @@ const SLIME: Rgb = [0.35, 0.7, 0.08];
 const BLOOD: Rgb = [0.75, 0.02, 0.02];
 const DUST: Rgb = [0.35, 0.32, 0.28];
 const CRUMBS: Rgb = [0.7, 0.45, 0.2];
+const MAGIC: Rgb = [0.9, 0.3, 1.6];
 const SOOT: Rgb = [0.05, 0.045, 0.04];
 const [TABLE, CHEST, FLOOR] = [1, 1.35, 0.1];
 const NOTHING: Impact = { shake: 0, height: 0 };
@@ -37,6 +38,8 @@ const IMPACTS: Readonly<Record<GameEvent['type'], Impact>> = {
   bitten: { splash: splash(BLOOD, 40, [3.2, 0.1]), shake: 1, height: CHEST },
   hordeNear: { splash: splash(DUST, 20, [1.4, 0.14]), shake: 0.5, height: CHEST },
   burstIn: { splash: splash(DUST, 34, [3, 0.2]), shake: 0.7, height: TABLE },
+  leapt: { splash: splash(DUST, 16, [1.8, 0.12]), shake: 0.12, height: FLOOR },
+  squeaked: { splash: splash(MAGIC, 40, [4.5, 0.1]), shake: 0.3, height: CHEST },
   ended: NOTHING,
 };
 

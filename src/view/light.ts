@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DOOR, STATIONS } from '../data/kitchen.ts';
+import { DOOR, type Point } from '../data/kitchen.ts';
 
 type Panel = readonly [color: number, power: number, at: readonly [number, number, number], size: readonly [number, number, number]];
 /** What shines back from steel and copper: warm lamps, the stove, and a cool window. */
@@ -38,14 +38,14 @@ function createKeyLight(): THREE.DirectionalLight {
   key.castShadow = true;
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
-  Object.assign(key.shadow.camera, { left: -4.4, right: 4.4, top: 3.8, bottom: -3.8, near: 1, far: 13 });
+  Object.assign(key.shadow.camera, { left: -5.8, right: 5.8, top: 4.6, bottom: -4.6, near: 1, far: 14 });
   return key;
 }
 
 export interface Lights {
   readonly setShadowSize: (size: number) => void;
-  /** Fire flickers while something cooks. */
-  readonly flicker: (time: number, burning: boolean) => void;
+  /** Fire flickers over the stoves in use. Null when nothing cooks. */
+  readonly flicker: (time: number, fire: Point | null) => void;
   /** A red light turns while zombies attack. */
   readonly alarm: (time: number, on: boolean) => void;
 }
@@ -55,11 +55,10 @@ export function createLights(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
   scene.environment = reflections(renderer);
   scene.environmentIntensity = 0.45;
   const key = createKeyLight();
-  const stoves = STATIONS.filter((s) => s.kind === 'stove');
   const fire = new THREE.PointLight(0xff8a3a, 0, 2.6, 1.7);
-  fire.position.set(stoves.reduce((sum, s) => sum + s.at.x, 0) / stoves.length, 1.35, (stoves[0]?.at.z ?? 0) + 0.1);
-  const lamps = new THREE.PointLight(0xffc48c, 2.6, 4.2, 1.3);
-  lamps.position.set(0.5, 1.75, -1.2);
+  fire.position.y = 1.35;
+  const lamps = new THREE.PointLight(0xffc48c, 4, 6.5, 1.3);
+  lamps.position.set(-0.7, 1.75, -1.6);
   const siren = new THREE.PointLight(0xff1a08, 0, 9, 1);
   siren.position.set(DOOR.x - 0.6, 2.4, DOOR.z + 1.2);
   scene.add(siren, new THREE.HemisphereLight(0xdce8ff, 0x24201e, 1), key, key.target, fire, lamps);
@@ -74,9 +73,10 @@ export function createLights(scene: THREE.Scene, renderer: THREE.WebGLRenderer):
       siren.intensity = on ? 7 + 6 * Math.sin(time * 7) : 0;
       key.intensity = on ? DIMMED : KEY_POWER;
     },
-    flicker(time, burning) {
+    flicker(time, at) {
+      if (at) fire.position.set(at.x, fire.position.y, at.z + 0.1);
       const wave = 0.8 + 0.13 * Math.sin(time * 23) + 0.07 * Math.sin(time * 41 + 1);
-      fire.intensity = (burning ? 1.8 : 0.5) * wave;
+      fire.intensity = at ? 1.8 * wave : 0;
     },
   };
 }

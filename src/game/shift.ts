@@ -1,23 +1,30 @@
 import type { Settings } from '../data/difficulty.ts';
-import { CHEF_START } from '../data/kitchen.ts';
+import { CHEF_START, tileCentre } from '../data/kitchen.ts';
 import { RULES, STEP } from '../data/rules.ts';
 import { moveChef, pressAction } from './chef.ts';
 import { spawnCustomers, updateCustomers } from './customers.ts';
 import { ageFoods } from './food.ts';
 import { updateHorde } from './horde.ts';
+import { bend, type Setup } from './night.ts';
+import { planOf } from './plan.ts';
 import { keepScore, resultOf } from './score.ts';
+import { useSkill } from './skills.ts';
 import { flyFoods } from './throw.ts';
 import type { GameEvent, GameState, Input, Shift } from './types.ts';
 
-export function startShift(seed: number, settings: Settings): GameState {
+export function startShift(seed: number, setup: Setup): GameState {
+  const { night, layout, skills } = setup;
+  const settings = bend(setup.settings, setup);
+  const at = planOf(setup).standable(tileCentre(CHEF_START));
   return {
-    settings,
+    settings, night, layout, skills,
+    rest: { dash: 0, squeak: 0, steady: 0, tough: 0 },
     tick: 0,
     rng: seed | 0,
     nextId: 1,
     spawnIn: RULES.firstSpawn,
     horde: { wave: 0, waiting: 0, next: 0 },
-    chef: { at: CHEF_START, velocity: { x: 0, z: 0 }, facing: { x: 0, z: 1 }, pressing: false, safeFor: 0 },
+    chef: { at, velocity: { x: 0, z: 0 }, facing: { x: 0, z: 1 }, pressing: false, safeFor: 0, leap: 0 },
     foods: [],
     customers: [],
     score: { coins: 0, reputation: RULES.reputation, lives: settings.lives, fed: 0, turned: 0, bites: 0, streak: 0, bestStreak: 0 },
@@ -26,8 +33,9 @@ export function startShift(seed: number, settings: Settings): GameState {
 }
 
 function writableCopy(state: GameState): Shift {
-  const { foods, customers, ...rest } = structuredClone(state);
-  return { ...rest, foods: [...foods], customers: [...customers] };
+  const { settings, layout, skills, ...changing } = state;
+  const { foods, customers, ...rest } = structuredClone(changing);
+  return { ...rest, settings, layout, skills, foods: [...foods], customers: [...customers] };
 }
 
 export const secondsLeft = ({ settings, tick }: GameState): number => Math.max(0, settings.shift - tick * STEP);
@@ -42,6 +50,7 @@ export function step(state: GameState, input: Input): { state: GameState; events
     keepScore(shift.score, event);
   };
 
+  useSkill(shift, input.skill, emit);
   moveChef(shift, input);
   pressAction(shift, input.action, emit);
   ageFoods(shift, emit);
@@ -57,7 +66,8 @@ export function step(state: GameState, input: Input): { state: GameState; events
 }
 
 /** Changes the difficulty in the middle of a shift. Lives already lost stay lost. */
-export function retune(state: GameState, settings: Settings): GameState {
+export function retune(state: GameState, chosen: Settings): GameState {
+  const settings = bend(chosen, state);
   const lives = Math.max(1, state.score.lives + settings.lives - state.settings.lives);
   return { ...state, settings, score: { ...state.score, lives } };
 }

@@ -1,6 +1,6 @@
 import { BOTS } from './src/bot/index.ts';
 import { PRESETS, type PresetName } from './src/data/difficulty.ts';
-import { startShift, step } from './src/game/index.ts';
+import { setUp, startShift, step } from './src/game/index.ts';
 
 export type { GameState } from './src/game/index.ts';
 
@@ -14,8 +14,11 @@ export interface ShiftReport {
   hash: string;
 }
 
+/** The night the numbers in docs/RATING.md are measured on: five seats, three waves, no help beyond what is unlocked by then. */
+const MEASURED_NIGHT = 5;
+
 export function playShift(seed: number, preset: PresetName, bot: keyof typeof BOTS): ShiftReport {
-  let state = startShift(seed, PRESETS[preset]);
+  let state = startShift(seed, setUp({ settings: PRESETS[preset], night: MEASURED_NIGHT, won: MEASURED_NIGHT, spots: {} }));
   let hash = 0x811c9dc5;
   const mix = (value: unknown): void => {
     for (const char of JSON.stringify(value)) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);

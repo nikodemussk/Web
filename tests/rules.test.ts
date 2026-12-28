@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../src/data/difficulty.ts';
-import { DOOR, FURNITURE, STATIONS } from '../src/data/kitchen.ts';
-import { intentOf, nextStop, qualityOf, retune, standable, startShift, step, type GameState } from '../src/game/index.ts';
-import { chefBy, guest, pass, press, REST, run, scene, stationAt, steak } from './helpers.ts';
+import { DOOR, } from '../src/data/kitchen.ts';
+import { intentOf, qualityOf, retune, step, type GameState } from '../src/game/index.ts';
+import { FURNITURE, REST, STATIONS, chefBy, guest, nextStop, pass, press, run, scene, shiftOf, standable, stationAt, steak } from './helpers.ts';
 
 const food = (s: GameState) => {
   const [first] = s.foods;
@@ -30,7 +30,7 @@ describe('food', () => {
   });
 
   it('does not cook on a counter, but rots there', () => {
-    const start = scene((s) => (s.foods = [steak({ place: { in: 'station', id: 'counter-0' }, prep: raw })]), { rot: 20 });
+    const start = scene((s) => (s.foods = [steak({ place: { in: 'station', id: 'table-0' }, prep: raw })]), { rot: 20 });
     expect(qualityOf(food(run(start, 19.9).state))).toBe('raw');
     expect(qualityOf(food(run(start, 20.1).state))).toBe('rotten');
   });
@@ -48,7 +48,7 @@ describe('food', () => {
 
   it.each([[0, 'raw'], [100, 'rotten']] as const)('a crate with %i%% rotten stock gives food that is %s after 9 s', (rotten, quality) => {
     const start = scene((s) => {
-      s.chef.at = { x: -2.3, z: 0.17 };
+      s.chef.at = { x: -3.6, z: -0.05 };
       s.chef.facing = { x: -1, z: 0 };
     }, { rotten });
     const grabbed = press(start);
@@ -67,7 +67,7 @@ describe('the action button', () => {
     expect(run(start, 1, { ...REST, action: true }).types).toEqual(['chopped']);
   });
 
-  it.each(['stove-0', 'counter-0'])('puts food down on %s and picks it up again', (id) => {
+  it.each(['stove-0', 'table-0'])('puts food down on %s and picks it up again', (id) => {
     const down = press(scene((s) => {
       chefBy(s, stationAt(id));
       s.foods = [steak()];
@@ -82,7 +82,7 @@ describe('the action button', () => {
       s.foods = [steak()];
     });
     expect(press(at('bin-0')).state.foods).toEqual([]);
-    expect(intentOf(at('board-1'))).not.toMatchObject({ to: { id: 'board-1' } });
+    expect(intentOf(at('board-0'))).not.toMatchObject({ to: { id: 'board-0' } });
   });
 });
 
@@ -157,7 +157,7 @@ describe('patience and zombies', () => {
     const { state, events } = run(start, 1);
     expect(events).toContainEqual(expect.objectContaining({ type: 'bitten', victim: 'human' }));
     expect(state.customers.map((c) => c.phase.is)).toEqual(['loose', 'turning']);
-    const later = run(state, 6);
+    const later = run(state, 8);
     expect(later.events.map((e) => e.type)).toEqual(['turned', 'bitten']);
     expect(later.state.score).toMatchObject({ lives: 3, turned: 1, bites: 2, reputation: 5 });
   });
@@ -190,18 +190,18 @@ describe('patience and zombies', () => {
 describe('moving', () => {
   it('reaches 5.2 m/s, and a wobbly chef gets going later', () => {
     const travelled = (wobble: number, seconds: number): number => {
-      const start = scene((s) => (s.chef.at = { x: -2.2, z: 1.6 }), { wobble });
-      return run(start, seconds, { x: 1, z: 0, action: false }).state.chef.at.x + 2.2;
+      const start = scene((s) => (s.chef.at = { x: -2.2, z: -0.75 }), { wobble });
+      return run(start, seconds, { ...REST, x: 1 }).state.chef.at.x + 2.2;
     };
     expect(travelled(0, 0.7) - travelled(0, 0.5)).toBeCloseTo(5.2 * 0.2, 1);
     expect(travelled(100, 0.3)).toBeLessThan(travelled(0, 0.3) * 0.6);
   });
 
   it('nobody ever stands inside furniture, whatever is pressed', () => {
-    let state = startShift(5, { ...PRESETS.Nightmare, lives: 6 });
+    let state = shiftOf(5, { ...PRESETS.Nightmare, lives: 6 });
     for (let i = 0; i < 6000; i++) {
       const a = Math.floor(i / 40) * 2.4;
-      state = step(state, { x: Math.cos(a), z: Math.sin(a), action: i % 7 === 0 }).state;
+      state = step(state, { x: Math.cos(a), z: Math.sin(a), action: i % 7 === 0, skill: i % 90 === 0 ? 'dash' : null }).state;
       for (const { at } of [state.chef, ...state.customers]) {
         const hit = FURNITURE.some((r) => at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1);
         expect(hit, `step ${i} at ${at.x},${at.z}`).toBe(false);
@@ -241,8 +241,9 @@ describe('the shift', () => {
 
   it('customers come about every `spawn` seconds, faster at the end, and `zombie` percent are zombies', () => {
     const arrivals = { early: 0, late: 0, zombies: 0 };
+    const settings = { ...PRESETS.Normal, shift: 300, spawn: 6, zombie: 30, horde: 0, lives: 1e6 };
     for (let seed = 1; seed <= 20; seed++) {
-      let state = startShift(seed, { ...PRESETS.Normal, shift: 300, spawn: 6, zombie: 30, horde: 0, lives: 1e6 });
+      let state: GameState = { ...shiftOf(seed, settings), settings };
       const seen = new Set<number>();
       while (!state.result) {
         state = step(state, REST).state;
@@ -265,7 +266,7 @@ describe('the shift', () => {
   it('leaves the state it was given untouched', () => {
     const start = scene((s) => (s.customers = [guest('human')]));
     const before = JSON.stringify(start);
-    step(start, { x: 1, z: 0, action: true });
+    step(start, { x: 1, z: 0, action: true, skill: 'dash' });
     expect(JSON.stringify(start)).toBe(before);
   });
 
